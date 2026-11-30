@@ -2505,6 +2505,13 @@ function DateInput({ value, onChange, style, className, disabled, placeholder, m
   }, [value]);
   const handleChange = (e) => {
     const raw = e.target.value;
+    // วางวันที่รูปแบบ ISO (yyyy-mm-dd เช่นคัดลอกมาจาก Google Sheet) — ต้องแปลงก่อน ไม่งั้นตัวเลข 8 หลักจะถูก
+    // จัดเป็น dd/mm/yyyy ผิดตำแหน่ง (20/26/1122) แล้วค่าไม่เข้า
+    const isoPaste = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$/.exec(raw);
+    if (isoPaste) {
+      const iso = parseDMY(isoPaste[3] + '/' + isoPaste[2] + '/' + isoPaste[1]);
+      if (iso) { setText(fmtDMY(iso)); onChange(iso); return; }
+    }
     const digits = raw.replace(/\D/g, '').slice(0, 8);
     const typing = raw.length > text.length;
     let out = digits;
