@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const src = readApp();
-const code = extractBlocks(src, ['parsePatientImportTable']);
+const code = extractBlocks(src, ['splitCsvLine', 'parsePatientImportTable']);
 
 // stub the runtime deps parsePatientImportTable calls at runtime (AppStore, window.RxOCR)
 // ใช้ logic เดียวกับที่มีอยู่จริงในแอพ ไม่ประดิษฐ์ใหม่ — คัดลอกจาก RxClinic.html บล็อกเดียวกับที่
@@ -136,6 +136,20 @@ function run(t) {
     t.ok('regression: literal "Asthma" still works, not flagged unrecognized', r.rows[3].diagnosis === 'Asthma' && !r.rows[3]._dxUnrecognized);
     t.ok('regression: unrelated disease text falls back to COPD but IS flagged unrecognized for review',
       r.rows[4].diagnosis === 'COPD' && r.rows[4]._dxUnrecognized === true);
+  }
+
+  {
+    // regression: ช่องว่างใน CSV ต้องไม่ทำให้คอลัมน์ถัดมาเลื่อน (เดิม regex match ทิ้งช่องว่าง)
+    const csv = [
+      'HN,คำนำหน้า,ชื่อ,นามสกุล,วันเกิด,เบอร์โทร,โรค',
+      '1001,นาย,สมชาย,ใจดี,,0812345678,Asthma',
+      '1002,นาง,"สมหญิง, ณ ",รักสุข,01/02/2500,,COPD',
+    ].join('\n');
+    const r = parsePatientImportTable(csv);
+    t.ok('regression: empty DOB does not shift columns (phone/diagnosis stay in place)',
+      r.rows.length === 2 && r.rows[0].phone === '0812345678' && r.rows[0].diagnosis === 'Asthma');
+    t.ok('regression: quoted comma kept inside one field, empty phone stays empty',
+      r.rows[1].firstName === 'สมหญิง, ณ' && !r.rows[1].phone && r.rows[1].diagnosis === 'COPD');
   }
 }
 
