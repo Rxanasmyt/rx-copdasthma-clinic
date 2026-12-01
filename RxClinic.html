@@ -37,7 +37,7 @@
     --c-low:#34D399; --c-lowBg:#0F2E22; --c-lowBorder:#1F5C44;
     --c-primary:#93C5FD; --c-primaryLight:#60A5FA; --c-primaryDark:#3B82F6;
     --c-accent:#22D3EE; --c-accentLight:#67E8F9;
-    --c-text:#E2E8F0; --c-textMuted:#94A3B8; --c-textLight:#64748B;
+    --c-text:#E2E8F0; --c-textMuted:#94A3B8; --c-textLight:#8294AE;
     --c-border:#2A3650; --c-borderLight:#1B2436;
     --c-surface:#16202F; --c-bg:#0B1220; --c-bgAlt:#1B2436;
     --c-primaryBg:#15243D; --c-accentBg:#0E2A33; --c-primaryBorder:#2A4A6E; --c-accentBorder:#1A4752;
@@ -47,6 +47,13 @@
   body { font-family: 'Sarabun', sans-serif; font-size: 14px; color: var(--c-text); background: var(--c-bg); -webkit-font-smoothing: antialiased; transition: background 0.3s, color 0.3s; }
   input, select, textarea, button { font-family: 'Sarabun', sans-serif; }
   [data-theme="dark"] input, [data-theme="dark"] select, [data-theme="dark"] textarea { background: var(--c-bgAlt); color: var(--c-text); }
+  /* โหมดมืด: ให้ตัวควบคุมของเบราว์เซอร์ (รายการ <select>, ปฏิทิน, scrollbar) เป็นโทนมืดตาม — เดิมรายการตัวเลือกเป็นพื้นขาวตัวอักษรอ่อน */
+  [data-theme="dark"] { color-scheme: dark; }
+  [data-theme="dark"] option { background: var(--c-surface); color: var(--c-text); }
+  /* วงโฟกัสสำหรับคนใช้คีย์บอร์ด (Tab) — เดิมปุ่มส่วนใหญ่ไม่มีวงโฟกัสเลย มองไม่เห็นว่ากำลังอยู่ที่ปุ่มไหน */
+  button:focus-visible, a:focus-visible, summary:focus-visible, [role="button"]:focus-visible, [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--c-primaryLight); outline-offset: 2px;
+  }
 
   /* Scrollbar */
   ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -180,11 +187,11 @@
     display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.25);
   }
   .rx-brand-btn::after {
-    content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
+    content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; will-change: transform;
     background: linear-gradient(100deg, transparent, rgba(255,255,255,0.35), transparent);
     animation: rxBtnSheen 5s ease-in-out infinite;
   }
-  @keyframes rxBtnSheen { 0%, 70% { left: -60%; } 100% { left: 130%; } }
+  @keyframes rxBtnSheen { 0%, 70% { transform: translateX(0); } 100% { transform: translateX(475%); } }
   .rx-brand-btn:focus-visible { outline: 3px solid rgba(255,255,255,0.7); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .rx-brand-name, .rx-brand-btn::after, .rx-brand-icon::before, .rx-brand-icon::after { animation: none !important; } }
   .rx-shimmer {
@@ -3053,7 +3060,7 @@ function TemplatePicker({ field, onInsert }) {
       {open && (
         <div style={{
           position: 'absolute', top: 'calc(100% + 4px)', right: 0,
-          background: '#fff', borderRadius: 8, boxShadow: '0 8px 24px rgba(11,29,69,0.18)',
+          background: C.surface, borderRadius: 8, boxShadow: '0 8px 24px rgba(11,29,69,0.18)',
           border: `1px solid ${C.border}`, width: 320, maxHeight: 360, overflowY: 'auto',
           zIndex: 50,
         }}>
@@ -3150,7 +3157,7 @@ function TemplateManager() {
           <button key={v} onClick={() => setFilter(v)} style={{
             padding: '5px 10px', borderRadius: 6, fontSize: 12, fontWeight: 600,
             border: `1px solid ${filter === v ? C.primary : C.border}`,
-            background: filter === v ? C.primary : '#fff',
+            background: filter === v ? C.primary : C.surface,
             color: filter === v ? '#fff' : C.text, cursor: 'pointer', fontFamily: 'inherit',
           }}>{l}</button>
         ))}
@@ -3358,7 +3365,7 @@ function TrendsSection({ visits }) {
   const Chart = ({ title, data, color, formatVal, currentLabel, trendArrow }) => (
     <div style={{
       padding: '12px 14px', borderRadius: 8, border: `1px solid ${C.border}`,
-      background: '#fff',
+      background: C.surface,
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
         <div>
@@ -3468,7 +3475,7 @@ function CATAssessment({ value, onChange }) {
                 return (
                   <button key={n} onClick={() => setAns(i, n)} style={{
                     flex: 1, padding: '7px 0', borderRadius: 6, fontSize: 13, fontWeight: 700,
-                    background: active ? sevColor : '#fff',
+                    background: active ? sevColor : C.surface,
                     color: active ? '#fff' : C.text,
                     border: `1.5px solid ${active ? sevColor : C.border}`,
                     cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.1s',
@@ -3570,7 +3577,7 @@ function ACTAssessment({ value, onChange }) {
                 return (
                   <button key={n} onClick={() => setAns(i, score)} style={{
                     flex: 1, padding: '7px 4px', borderRadius: 6, fontSize: 11, fontWeight: 600,
-                    background: active ? sevColor : '#fff',
+                    background: active ? sevColor : C.surface,
                     color: active ? '#fff' : C.text,
                     border: `1.5px solid ${active ? sevColor : C.border}`,
                     cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.1s',
@@ -9399,7 +9406,7 @@ function PatientTimeline({ patient, visits, telepharmacy, onViewVisit }) {
           <div key={i} style={{ display: 'flex', gap: 14, position: 'relative', animation: 'rxRiseSm 0.3s ease backwards', animationDelay: `${Math.min(i, 20) * 25}ms` }}>
             <div style={{
               width: 34, height: 34, borderRadius: '50%', flexShrink: 0, zIndex: 1,
-              background: '#fff', border: `2.5px solid ${it.color}`,
+              background: C.surface, border: `2.5px solid ${it.color}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14,
               boxShadow: '0 0 0 4px #fff',
             }}>{it.icon}</div>
@@ -10098,7 +10105,7 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
                 <button key={v} onClick={() => setVF(v)} style={{
                   padding: '5px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600,
                   border: `1px solid ${visitFilter === v ? C.primary : C.border}`,
-                  background: visitFilter === v ? C.primary : '#fff',
+                  background: visitFilter === v ? C.primary : C.surface,
                   color: visitFilter === v ? '#fff' : C.text, cursor: 'pointer', fontFamily: 'inherit',
                 }}>{l}</button>
               ))}
@@ -10106,7 +10113,7 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
                 <button onClick={() => { setCompareMode(m => !m); setCompareIds([]); }} style={{
                   marginLeft: 'auto', padding: '5px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600,
                   border: `1.5px solid ${compareMode ? '#7C3AED' : C.border}`,
-                  background: compareMode ? '#7C3AED' : '#fff',
+                  background: compareMode ? '#7C3AED' : C.surface,
                   color: compareMode ? '#fff' : C.text, cursor: 'pointer', fontFamily: 'inherit',
                 }}>⚖️ {compareMode ? 'ยกเลิกเปรียบเทียบ' : 'เปรียบเทียบ Visit'}</button>
               )}
@@ -10244,7 +10251,7 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
                     const firstIdx = sorted2.findIndex(v => (v.medications || []).some(m => m.name === drug));
                     return (
                       <tr key={drug} style={{ borderBottom: `1px solid ${C.border}` }}>
-                        <td style={{ padding: '8px 14px', fontWeight: 600, color: C.text, position: 'sticky', left: 0, background: '#fff', zIndex: 1, whiteSpace: 'nowrap' }}>{drug}</td>
+                        <td style={{ padding: '8px 14px', fontWeight: 600, color: C.text, position: 'sticky', left: 0, background: C.surface, zIndex: 1, whiteSpace: 'nowrap' }}>{drug}</td>
                         {sorted2.map((v, vi) => {
                           const med = (v.medications || []).find(m => m.name === drug);
                           const prevMed = vi > 0 ? (sorted2[vi-1].medications || []).find(m => m.name === drug) : null;
@@ -10531,7 +10538,7 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
                             try { await navigator.clipboard.writeText(copyText); window.rxToast?.('คัดลอกสรุปการโทรแล้ว', 'success'); }
                             catch { window.rxToast?.('คัดลอกไม่สำเร็จ — กรุณาคัดลอกด้วยตนเอง', 'error'); }
                           }}
-                          style={{ padding: '3px 10px', borderRadius: 6, border: `1px solid ${C.border}`, background: '#fff', cursor: 'pointer', fontSize: 11, color: C.textMuted, fontFamily: 'inherit' }}
+                          style={{ padding: '3px 10px', borderRadius: 6, border: `1px solid ${C.border}`, background: C.surface, cursor: 'pointer', fontSize: 11, color: C.textMuted, fontFamily: 'inherit' }}
                           title="คัดลอกสรุปการโทร">📋 Copy</button>
                       </div>
                     </div>
@@ -10656,7 +10663,7 @@ function InhalerChecklistCard({ entry, index, onChange, onRemove }) {
               style={{
                 padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
                 border: `1.5px solid ${entry.deviceBrought === opt.v ? (opt.v ? C.lowBorder : C.highBorder) : C.border}`,
-                background: entry.deviceBrought === opt.v ? (opt.v ? C.lowBg : C.highBg) : '#fff',
+                background: entry.deviceBrought === opt.v ? (opt.v ? C.lowBg : C.highBg) : C.surface,
                 color: entry.deviceBrought === opt.v ? (opt.v ? C.low : C.high) : C.textMuted,
               }}>{opt.l}</button>
           ))}
@@ -10924,7 +10931,7 @@ function DrugSearchBox({ value, onChange }) {
       {open && (
         <div style={{
           position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 300,
-          background: '#fff', border: '1.5px solid #93C5FD', borderRadius: 10,
+          background: C.surface, border: '1.5px solid #93C5FD', borderRadius: 10,
           boxShadow: '0 8px 32px rgba(0,0,0,0.16)', maxHeight: 340, overflowY: 'auto', fontFamily: 'inherit',
         }}>
           {sections.length === 0 && (
@@ -13170,7 +13177,7 @@ function DRPTrackerRow({ entry, onSave, navigate, users, canEdit = true, current
     }}>
       <div onClick={() => setOpen(o => !o)} style={{
         display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', cursor: 'pointer',
-        background: entry.status === 'resolved' ? C.bgAlt : '#fff',
+        background: entry.status === 'resolved' ? C.bgAlt : C.surface,
       }}>
         <span style={{
           fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 20, whiteSpace: 'nowrap',
@@ -13246,12 +13253,12 @@ function DRPTrackerRow({ entry, onSave, navigate, users, canEdit = true, current
             <label style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, display: 'block', marginBottom: 3 }}>Action ที่ทำ / แนวทางแก้ไข</label>
             <textarea value={actionTaken} onChange={e => setActionTaken(e.target.value)} rows={2} disabled={!canEdit}
               placeholder="เช่น โทรแจ้งแพทย์ปรับยา, สอนเทคนิคซ้ำ, ติดตามผลครั้งหน้า..."
-              style={{ width: '100%', padding: '8px 10px', borderRadius: 7, border: `1px solid ${C.border}`, fontSize: 12.5, fontFamily: 'inherit', resize: 'vertical', background: canEdit ? '#fff' : '#F3F4F6' }} />
+              style={{ width: '100%', padding: '8px 10px', borderRadius: 7, border: `1px solid ${C.border}`, fontSize: 12.5, fontFamily: 'inherit', resize: 'vertical', background: canEdit ? C.surface : C.bgAlt }} />
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, display: 'block', marginBottom: 3 }}>หมายเหตุเพิ่มเติม</label>
             <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} disabled={!canEdit}
-              style={{ width: '100%', padding: '8px 10px', borderRadius: 7, border: `1px solid ${C.border}`, fontSize: 12.5, fontFamily: 'inherit', resize: 'vertical', background: canEdit ? '#fff' : '#F3F4F6' }} />
+              style={{ width: '100%', padding: '8px 10px', borderRadius: 7, border: `1px solid ${C.border}`, fontSize: 12.5, fontFamily: 'inherit', resize: 'vertical', background: canEdit ? C.surface : C.bgAlt }} />
           </div>
           {entry.dateResolved && <div style={{ fontSize: 11, color: C.textMuted }}>✅ ปิดเมื่อ {entry.dateResolved} โดย {entry.resolvedBy || '—'}</div>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -14026,7 +14033,7 @@ function MedicationSearchCard({ data, navigate }) {
         {q && (
           <button onClick={() => setQ('')} style={{
             padding: '9px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
-            border: `1px solid ${C.border}`, background: '#fff', color: C.text, fontFamily: 'inherit',
+            border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit',
           }}>ล้าง</button>
         )}
       </div>
@@ -14083,7 +14090,7 @@ function MedicationSearchCard({ data, navigate }) {
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               }} style={{
                 marginLeft: 'auto', padding: '5px 12px', borderRadius: 7, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
-                border: `1px solid ${C.border}`, background: '#fff', color: C.text, fontFamily: 'inherit',
+                border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit',
               }}>⬇️ ดาวน์โหลด CSV</button>
             )}
           </div>
@@ -14752,7 +14759,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
       paddingTop: '12vh',
     }}>
       <div onClick={e => e.stopPropagation()} style={{
-        background: '#FFFFFF', borderRadius: 12, width: '90%', maxWidth: 600,
+        background: C.surface, borderRadius: 12, width: '90%', maxWidth: 600,
         boxShadow: '0 25px 80px rgba(11,29,69,0.4)', overflow: 'hidden',
       }}>
         {/* Search input */}
@@ -14912,7 +14919,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
 
 const kbdStyle = {
   display: 'inline-block', padding: '1px 6px', borderRadius: 4,
-  border: '1px solid #CBD5E1', background: '#fff', fontFamily: 'monospace',
+  border: '1px solid #CBD5E1', background: C.surface, fontFamily: 'monospace',
   fontSize: 10, color: '#475569', fontWeight: 600,
 };
 
@@ -15058,7 +15065,7 @@ const WeeklyCalendar = ({ data }) => {
   }, [data, week]);
 
   return (
-    <div style={{ background: '#fff', borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
+    <div style={{ background: C.surface, borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
       <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 800, color: C.primary }}>📅 ปฏิทินสัปดาห์นี้</h3>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8 }}>
         {week.map((dateStr, i) => {
@@ -15099,7 +15106,7 @@ const PharmacistWorkload = ({ workloadMap }) => {
   const palette = ['#2563EB','#7C3AED','#059669','#DC2626','#D97706','#0F766E','#DB2777','#0369A1'];
   const maxV = Math.max(...entries.map(([, c]) => c), 1);
   return (
-    <div style={{ background: '#fff', borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
+    <div style={{ background: C.surface, borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
       <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 800, color: C.primary }}>👥 ภาระงานเภสัชกร (สัปดาห์นี้)</h3>
       {entries.length === 0 ? (
         <EmptyState icon="📊" title="ยังไม่มี Visit สัปดาห์นี้" />
@@ -15146,7 +15153,7 @@ const DRPPatterns = ({ data }) => {
 
   const maxDrp = Math.max(...drpCounts.map(([, c]) => c), 1);
   return (
-    <div style={{ background: '#fff', borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
+    <div style={{ background: C.surface, borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
       <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 800, color: C.primary }}>⚠️ DRP Patterns (Top 5)</h3>
       {drpCounts.length === 0 ? (
         <EmptyState icon="✅" title="ไม่มี DRP ในระบบ" />
@@ -15353,7 +15360,7 @@ const KPIsDashboard = ({ data }) => {
       </div>
 
       {/* Visit Volume Trend */}
-      <div style={{ background: '#fff', borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
+      <div style={{ background: C.surface, borderRadius: 14, padding: 20, border: `1px solid ${C.border}` }} className="rx-insight-card">
         <div style={{ fontSize: 15, fontWeight: 800, color: C.primary, marginBottom: 2 }}>📈 จำนวน Visit รายเดือน</div>
         <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>ย้อนหลัง 6 เดือนล่าสุด</div>
         <TrendAreaChart points={visitTrend} color="#2563EB" />
@@ -16235,7 +16242,7 @@ const KPIDetailModal = ({ open, onClose, data, metricKey, metric, icon, targetLa
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }} style={{
               padding: '5px 12px', borderRadius: 7, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
-              border: `1px solid ${C.border}`, background: '#fff', color: C.text, fontFamily: 'inherit',
+              border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit',
               display: 'flex', alignItems: 'center', gap: 5,
             }}>⬇️ ดาวน์โหลด CSV</button>
           </div>
@@ -16319,7 +16326,7 @@ const ActionCenterCard = ({ patients, dateRange, navigate }) => {
         <span style={{ fontSize: 18, transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>⌄</span>
       </div>
       {expanded && (
-        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 460, overflowY: 'auto', background: '#fff' }}>
+        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 460, overflowY: 'auto', background: C.surface }}>
           {visible.length === 0 ? (
             <div style={{ fontSize: 12.5, color: C.textMuted, textAlign: 'center', padding: 14 }}>ซ่อนครบทุกรายการแล้ว (ชั่วคราวจนกว่าจะรีเฟรชหน้า)</div>
           ) : visible.map((p, i) => (
@@ -16346,7 +16353,7 @@ const ActionCenterCard = ({ patients, dateRange, navigate }) => {
                 {p.issues.map((iss, j) => (
                   <span key={j} title={iss.reason} style={{
                     fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 20,
-                    background: '#fff', color: iss.metricColor || '#DC2626', border: `1px solid ${iss.metricColor || '#DC2626'}55`,
+                    background: C.surface, color: iss.metricColor || '#DC2626', border: `1px solid ${iss.metricColor || '#DC2626'}55`,
                   }}>{iss.metricIcon} {iss.metricLabel}</span>
                 ))}
               </div>
@@ -16359,7 +16366,7 @@ const ActionCenterCard = ({ patients, dateRange, navigate }) => {
                 )}
                 <button onClick={() => setHidden(prev => new Set(prev).add(p.id))} style={{
                   padding: '4px 12px', borderRadius: 7, fontSize: 11, fontWeight: 700, cursor: 'pointer',
-                  border: `1px solid ${C.border}`, background: '#fff', color: C.textMuted, fontFamily: 'inherit',
+                  border: `1px solid ${C.border}`, background: C.surface, color: C.textMuted, fontFamily: 'inherit',
                 }}>✓ ติดตามแล้ว (ซ่อนชั่วคราว)</button>
               </div>
             </div>
@@ -16742,7 +16749,7 @@ const QualityKPIsDashboard = ({ data, navigate }) => {
                     }} style={{
                       padding: '4px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, cursor: 'pointer',
                       border: `1.5px solid ${active ? C.primary : C.border}`,
-                      background: active ? C.primaryBg : '#fff', color: active ? C.primary : C.textMuted,
+                      background: active ? C.primaryBg : C.surface, color: active ? C.primary : C.textMuted,
                       fontFamily: 'inherit',
                     }}>{icon} {kpis[key]?.label}</button>
                   );
@@ -16810,7 +16817,7 @@ const KPIComboChart = ({ trend, metricKey, icon, label, numColor, denColor, line
     <div style={{ marginBottom: 22 }}>
       <div style={{ fontSize: 13.5, fontWeight: 700, color: C.primary, marginBottom: 2 }}>{icon} {metricLabel}</div>
       <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 8 }}>เป้าหมาย: {target}{unit}</div>
-      <div className="rx-scroll-x" style={{ overflowX: 'auto', background: '#fff', borderRadius: 10, border: `1px solid ${C.border}` }}>
+      <div className="rx-scroll-x" style={{ overflowX: 'auto', background: C.surface, borderRadius: 10, border: `1px solid ${C.border}` }}>
         <svg width={W} height={H} style={{ display: 'block' }}>
           {/* gridlines ซ้าย (แท่ง) */}
           {barTicks.map((t, i) => (
@@ -17457,7 +17464,7 @@ const InsightsDashboard = ({ data }) => {
     </div>
   );
 
-  const card = { background: '#fff', borderRadius: 14, padding: 20, border: `1px solid ${C.border}` };
+  const card = { background: C.surface, borderRadius: 14, padding: 20, border: `1px solid ${C.border}` };
 
   const maxCat = Math.max(...ins.drpCatStatusList.map(d => d.total), 1);
   const maxIx  = Math.max(...ins.topInteractions.map(d => d.value), 1);
@@ -17607,7 +17614,7 @@ const InsightsDashboard = ({ data }) => {
               </div>
             </div>
           </div>
-          <div style={{ ...card, background: ins.overdueHighRisk.length ? '#FEF2F2' : '#fff', border: `1px solid ${ins.overdueHighRisk.length ? C.highBorder : C.border}` }} className="rx-insight-card">
+          <div style={{ ...card, background: ins.overdueHighRisk.length ? C.highBg : C.surface, border: `1px solid ${ins.overdueHighRisk.length ? C.highBorder : C.border}` }} className="rx-insight-card">
             <SectionTitle icon="🚨" title="High-Risk เลยนัด" sub="ผู้ป่วยเสี่ยงสูงที่ไม่มี visit >30 วัน" />
             <div style={{ fontSize: 36, fontWeight: 800, color: ins.overdueHighRisk.length ? C.high : C.low }}>
               <AnimatedNumber value={ins.overdueHighRisk.length} /> <span style={{ fontSize: 14, fontWeight: 600, color: C.textMuted }}>ราย</span>
@@ -17634,7 +17641,7 @@ const AnalyticsDashboard = ({ data, navigate }) => {
           <button key={v} onClick={() => setTab(v)} style={{
             padding: '7px 16px', borderRadius: 7, fontSize: 13, fontWeight: 600, cursor: 'pointer',
             border: `1px solid ${tab===v ? C.primaryLight : C.border}`,
-            background: tab===v ? C.primaryLight : '#fff',
+            background: tab===v ? C.primaryLight : C.surface,
             color: tab===v ? '#fff' : C.text, fontFamily: 'inherit',
           }}>{l}</button>
         ))}
@@ -17939,7 +17946,7 @@ const NotificationItem = ({ notif, onDismiss }) => {
 
   return (
     <div style={{
-      background: '#fff', border: `1px solid ${C.border}`, borderLeft: `4px solid ${severityColor}`,
+      background: C.surface, border: `1px solid ${C.border}`, borderLeft: `4px solid ${severityColor}`,
       borderRadius: 8, padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 12,
     }}>
       <div style={{
@@ -18533,7 +18540,7 @@ const RecommendationCard = ({ rec, onDismiss, onAction }) => {
 
   return (
     <div style={{
-      background: '#fff', border: `1px solid ${C.border}`,
+      background: C.surface, border: `1px solid ${C.border}`,
       borderLeft: `4px solid ${priorityColor}`,
       borderRadius: 8, padding: '14px 16px', display: 'flex', gap: 12,
     }}>
@@ -19413,7 +19420,7 @@ const CASE_LIBRARY = [
 // ============ Simulated Patient Card ============
 const SimulatedPatientCard = ({ patient, onStart }) => (
   <div style={{
-    background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10,
+    background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10,
     padding: '16px 20px', cursor: 'pointer', transition: 'all 0.2s',
   }}
   onClick={() => onStart(patient)}
@@ -19500,7 +19507,7 @@ const QuizMode = () => {
               style={{
                 padding: '12px 16px', borderRadius: 8, textAlign: 'left', fontSize: 14,
                 border: `2px solid ${isSelected && showFeedback ? (isCorrect ? C.low : C.high) : (isSelected ? C.primary : C.border)}`,
-                background: isSelected && showFeedback ? (isCorrect ? C.lowBg : C.highBg) : (isSelected ? C.primaryBg : '#fff'),
+                background: isSelected && showFeedback ? (isCorrect ? C.lowBg : C.highBg) : (isSelected ? C.primaryBg : C.surface),
                 color: C.text, cursor: userAnswer != null ? 'default' : 'pointer', fontFamily: 'inherit',
               }}
             >
@@ -20160,7 +20167,7 @@ function MedReconciliationModal({ open, onClose, patient, onSave }) {
             display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer',
             padding: '6px 14px', borderRadius: 7, fontSize: 13, fontWeight: 600,
             border: `1px solid ${type===v ? C.primaryLight : C.border}`,
-            background: type===v ? C.primaryBg : '#fff', color: type===v ? C.primaryLight : C.text,
+            background: type===v ? C.primaryBg : C.surface, color: type===v ? C.primaryLight : C.text,
           }}>
             <input type="radio" checked={type===v} onChange={() => setType(v)} style={{ accentColor: C.primaryLight }} />
             {l}
@@ -20445,7 +20452,7 @@ function ReferralModal({ open, onClose, patient, onSave, currentUser, initial })
                 flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                 cursor: 'pointer', padding: '8px', borderRadius: 7, fontSize: 12, fontWeight: 700,
                 border: `2px solid ${form.urgency===v ? c : C.border}`,
-                background: form.urgency===v ? `${c}18` : '#fff', color: form.urgency===v ? c : C.textMuted,
+                background: form.urgency===v ? `${c}18` : C.surface, color: form.urgency===v ? c : C.textMuted,
               }}>
                 <input type="radio" checked={form.urgency===v} onChange={() => set('urgency', v)} style={{ accentColor: c }} />
                 {l}
@@ -21599,7 +21606,7 @@ function ImportHOSxPQueueModal({ open, onClose, data, onDataChange, todayStr, ta
                 <span style={{ fontSize: 12, fontWeight: 700, color: patient ? C.low : C.high, width: 18 }}>{patient ? '✓' : '✕'}</span>
                 <span style={{ fontSize: 12.5, fontWeight: 600, flex: 1 }}>{row.prefix}{row.firstName} {row.lastName}</span>
                 <span style={{ fontSize: 11.5, color: C.textMuted }}>HN {row.hn}</span>
-                {!patient && <span style={{ fontSize: 10.5, fontWeight: 700, color: C.high, background: '#fff', padding: '1px 7px', borderRadius: 10, border: `1px solid ${C.highBorder}` }}>ไม่พบในระบบ</span>}
+                {!patient && <span style={{ fontSize: 10.5, fontWeight: 700, color: C.high, background: C.surface, padding: '1px 7px', borderRadius: 10, border: `1px solid ${C.highBorder}` }}>ไม่พบในระบบ</span>}
               </div>
             ))}
           </div>
@@ -22007,7 +22014,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
             </div>
             <div style={{ fontSize: 12, color: '#991B1B', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {qualityAlert.failing.map(m => (
-                <span key={m.key} style={{ background: '#fff', padding: '2px 9px', borderRadius: 20, fontWeight: 600, border: '1px solid #FECACA' }}>
+                <span key={m.key} style={{ background: C.surface, padding: '2px 9px', borderRadius: 20, fontWeight: 600, border: '1px solid #FECACA' }}>
                   {m.icon} {m.label}
                 </span>
               ))}
