@@ -211,11 +211,11 @@
   }
   .rx-login-infocard > p.rx-login-infocard-sub { margin: 0 0 16px; font-size: 11.5px; color: rgba(255,255,255,0.45); }
   .rx-login-steptag {
-    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 9px; border-radius: 20px;
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 20px;
     background: rgba(96,165,250,0.18); color: #93C5FD; border: 1px solid rgba(96,165,250,0.3); margin-bottom: 6px;
   }
   .rx-login-tapchip {
-    display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
     padding: 3px 10px; border-radius: 8px; background: rgba(37,99,235,0.18); color: #BFDBFE;
     border: 1px solid rgba(37,99,235,0.3); margin: 5px 0;
   }
@@ -2806,9 +2806,10 @@ function draftKey(patientId, editVisitId) {
   return `${DRAFT_PREFIX}${patientId}_${editVisitId || 'new'}`;
 }
 
-function saveDraft(patientId, editVisitId, formData) {
+function saveDraft(patientId, editVisitId, formData, exacEvents) {
   try {
-    const payload = { ts: Date.now(), data: formData };
+    // exacEvents เก็บเป็นฟิลด์แยกข้างๆ data (ไม่ยัดเข้าไปใน formData เพราะ formData ถูกกู้คืนลงฟอร์มแล้วบันทึกเป็น visit ตรงๆ)
+    const payload = { ts: Date.now(), data: formData, ...(Array.isArray(exacEvents) ? { exacEvents } : {}) };
     localStorage.setItem(draftKey(patientId, editVisitId), JSON.stringify(payload));
   } catch (e) { /* localStorage full or disabled */ }
 }
@@ -2971,7 +2972,7 @@ function BeersAlert({ patient, medications, compact }) {
         <span style={{ fontSize: 18 }}>👴</span>
         <div>
           <div style={{ fontSize: 12, fontWeight: 700 }}>Beers Criteria — ผู้สูงอายุ ({patient.age} ปี)</div>
-          <div style={{ fontSize: 10, opacity: 0.85 }}>ยาที่ต้องระวังในผู้สูงอายุ {alerts.length} รายการ</div>
+          <div style={{ fontSize: 11, opacity: 0.85 }}>ยาที่ต้องระวังในผู้สูงอายุ {alerts.length} รายการ</div>
         </div>
       </div>
       <div style={{ padding: '8px 12px' }}>
@@ -2982,7 +2983,7 @@ function BeersAlert({ patient, medications, compact }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
               <span style={{
-                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 12,
+                fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 12,
                 background: sevColor[a.severity], color: '#fff',
               }}>{a.risk}</span>
               <span style={{ fontSize: 12, fontWeight: 700, color: C.text }}>{a.drug}</span>
@@ -3189,7 +3190,7 @@ function TemplateManager() {
           }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 4 }}>
               <span style={{
-                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 5,
+                fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 5,
                 background: C.primaryBg, color: C.primary, flexShrink: 0, marginTop: 1,
               }}>{fieldName[t.field]?.split(' ')[0] || t.field}</span>
               <div style={{ flex: 1 }}>
@@ -3386,11 +3387,11 @@ function TrendsSection({ visits }) {
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
         <div>
-          <div style={{ fontSize: 10, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{title}</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{title}</div>
           <div style={{ fontSize: 18, fontWeight: 800, color, marginTop: 2, lineHeight: 1.1 }}>{currentLabel}</div>
         </div>
         <div style={{ fontSize: 11, textAlign: 'right' }}>
-          <div style={{ color: C.textMuted, fontSize: 10 }}>เทียบครั้งก่อน</div>
+          <div style={{ color: C.textMuted, fontSize: 11 }}>เทียบครั้งก่อน</div>
           <div>{trendArrow}</div>
         </div>
       </div>
@@ -3509,7 +3510,7 @@ function CATAssessment({ value, onChange }) {
         display: 'flex', alignItems: 'center', gap: 16,
       }}>
         <div>
-          <div style={{ fontSize: 10, color: C.textMuted, fontWeight: 700, textTransform: 'uppercase' }}>CAT Score</div>
+          <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 700, textTransform: 'uppercase' }}>CAT Score</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: interp.color, lineHeight: 1, marginTop: 2 }}>
             {allAnswered ? score : '—'} <span style={{ fontSize: 14, color: C.textMuted, fontWeight: 600 }}>/ 40</span>
           </div>
@@ -3601,7 +3602,7 @@ function ACTAssessment({ value, onChange }) {
                     lineHeight: 1.2,
                   }}>
                     <div style={{ fontSize: 13, fontWeight: 800 }}>{score}</div>
-                    <div style={{ fontSize: 10, marginTop: 1 }}>{lbl}</div>
+                    <div style={{ fontSize: 11, marginTop: 1 }}>{lbl}</div>
                   </button>
                 );
               })}
@@ -3615,7 +3616,7 @@ function ACTAssessment({ value, onChange }) {
         display: 'flex', alignItems: 'center', gap: 16,
       }}>
         <div>
-          <div style={{ fontSize: 10, color: C.textMuted, fontWeight: 700, textTransform: 'uppercase' }}>ACT Score</div>
+          <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 700, textTransform: 'uppercase' }}>ACT Score</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: interp.color, lineHeight: 1, marginTop: 2 }}>
             {allAnswered ? score : '—'} <span style={{ fontSize: 14, color: C.textMuted, fontWeight: 600 }}>/ 25</span>
           </div>
@@ -3649,7 +3650,7 @@ function GOLDClassifierCard({ catScore, mmrcGrade, exYear, hospitalized }) {
           padding: '10px 12px', borderRadius: 7, background: `${result.color}10`,
           borderLeft: `3px solid ${result.color}`,
         }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: result.color, textTransform: 'uppercase', marginBottom: 3 }}>💊 แนวทางการรักษา</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: result.color, textTransform: 'uppercase', marginBottom: 3 }}>💊 แนวทางการรักษา</div>
           <div style={{ fontSize: 12, color: C.text, lineHeight: 1.5 }}>{result.rx}</div>
         </div>
         <div style={{ marginTop: 8, fontSize: 11, color: C.textMuted, lineHeight: 1.5 }}>
@@ -3679,7 +3680,7 @@ function GINAClassifierCard({ actScore, exYear }) {
           padding: '10px 12px', borderRadius: 7, background: `${result.color}10`,
           borderLeft: `3px solid ${result.color}`,
         }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: result.color, textTransform: 'uppercase', marginBottom: 3 }}>💊 แนวทางการรักษา</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: result.color, textTransform: 'uppercase', marginBottom: 3 }}>💊 แนวทางการรักษา</div>
           <div style={{ fontSize: 12, color: C.text, lineHeight: 1.5 }}>{result.rx}</div>
         </div>
       </div>
@@ -3809,14 +3810,14 @@ function ClinicalDecisionSupport({ patient, medications, inhalerTechnique, adher
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 700, color: C.text }}>{it.title}</span>
-                <span style={{ fontSize: 9, fontWeight: 700, color: it.color, background: `${it.color}18`, padding: '1px 6px', borderRadius: 10 }}>{pLabel[it.p]}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: it.color, background: `${it.color}18`, padding: '1px 6px', borderRadius: 10 }}>{pLabel[it.p]}</span>
               </div>
               <div style={{ fontSize: 11.5, color: C.textMuted, lineHeight: 1.45 }}>{it.detail}</div>
             </div>
           </div>
         ))}
       </div>
-      <div style={{ padding: '7px 14px', borderTop: `1px solid ${C.border}`, fontSize: 10, color: C.textMuted }}>
+      <div style={{ padding: '7px 14px', borderTop: `1px solid ${C.border}`, fontSize: 11, color: C.textMuted }}>
         * คำแนะนำอ้างอิง GOLD/GINA — เป็นเครื่องมือช่วยตัดสินใจ ไม่ทดแทนวิจารณญาณทางคลินิก
       </div>
     </Card>
@@ -3937,7 +3938,7 @@ function InteractionAlerts({ medications, patient, compact }) {
         <span style={{ fontSize: 18 }}>⚠️</span>
         <div>
           <div style={{ fontSize: 12, fontWeight: 700 }}>Drug Interaction Alert ({alerts.length})</div>
-          <div style={{ fontSize: 10, opacity: 0.85 }}>พบปฏิกิริยาระหว่างยาที่ผู้ป่วยใช้</div>
+          <div style={{ fontSize: 11, opacity: 0.85 }}>พบปฏิกิริยาระหว่างยาที่ผู้ป่วยใช้</div>
         </div>
       </div>
       <div style={{ padding: '8px 12px' }}>
@@ -3948,7 +3949,7 @@ function InteractionAlerts({ medications, patient, compact }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <span style={{
-                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 12,
+                fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 12,
                 background: severityColor[a.severity], color: '#fff',
               }}>{severityLabel[a.severity]}</span>
               <span style={{ fontSize: 12, fontWeight: 700, color: C.text }}>
@@ -4024,7 +4025,7 @@ function RenalAlert({ patient, medications, compact }) {
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <div>
-          <div style={{ fontSize: 10, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>การทำงานของไต</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>การทำงานของไต</div>
           <div style={{ marginTop: 2 }}>
             <span style={{ fontSize: 20, fontWeight: 800, color: renal.color }}>{patient.eGFR}</span>
             <span style={{ fontSize: 11, color: C.textMuted, marginLeft: 4 }}>mL/min/1.73m²</span>
@@ -4038,7 +4039,7 @@ function RenalAlert({ patient, medications, compact }) {
 
       {renalRisks.length > 0 && (
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', marginBottom: 5 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', marginBottom: 5 }}>
             ⚠ ยาที่ต้องระวัง ({renalRisks.length})
           </div>
           {renalRisks.map((r, i) => (
@@ -4101,7 +4102,7 @@ function VaccinationStatus({ patient, compact }) {
           const c = { done: C.low, current: C.low, overdue: C.medium, none: C.textMuted }[it.status];
           return (
             <span key={i} title={`${it.label}: ${it.date || 'ยังไม่ได้ฉีด'}`} style={{
-              fontSize: 10, padding: '1px 6px', borderRadius: 4,
+              fontSize: 11, padding: '1px 6px', borderRadius: 4,
               background: `${c}15`, color: c, fontWeight: 600,
             }}>
               {it.id.toUpperCase()} {it.status === 'current' || it.status === 'done' ? '✓' : '✕'}
@@ -4134,11 +4135,11 @@ function VaccinationStatus({ patient, compact }) {
               <span style={{ fontSize: 14, color: c }}>{icon}</span>
               <div style={{ flex: 1, fontSize: 12 }}>
                 <div style={{ fontWeight: 600, color: C.text }}>{it.label}</div>
-                <div style={{ fontSize: 10, color: C.textMuted, marginTop: 1 }}>
+                <div style={{ fontSize: 11, color: C.textMuted, marginTop: 1 }}>
                   {it.date ? `ฉีดเมื่อ ${fmtDMY(it.date)} (${it.days} วันก่อน)` : 'ยังไม่ได้ฉีด'}
                 </div>
               </div>
-              <span style={{ fontSize: 10, color: c, fontWeight: 600 }}>
+              <span style={{ fontSize: 11, color: c, fontWeight: 600 }}>
                 {it.status === 'current' ? 'OK' : it.status === 'done' ? 'OK' : it.status === 'overdue' ? 'ฉีดซ้ำ' : 'ขาด'}
               </span>
             </div>
@@ -5656,7 +5657,7 @@ function LoginScreen({ syncStatus }) {
             <div style={{ fontSize:18, flexShrink:0 }}>{o.i}</div>
             <div style={{ minWidth:0, flex:1 }}>
               <div style={{ fontSize:12.5, fontWeight:700 }}>{o.t}</div>
-              <div style={{ fontSize:10.5, color:'rgba(255,255,255,0.5)', marginTop:1 }}>{o.d}</div>
+              <div style={{ fontSize:11, color:'rgba(255,255,255,0.5)', marginTop:1 }}>{o.d}</div>
             </div>
             <div style={{ color:'rgba(255,255,255,0.3)', fontSize:14 }}>›</div>
           </div>
@@ -5667,7 +5668,7 @@ function LoginScreen({ syncStatus }) {
               <div style={{ fontSize:15, flexShrink:0 }}>{o.i}</div>
               <div>
                 <div style={{ fontSize:11.5, fontWeight:700 }}>{o.t}</div>
-                <div style={{ fontSize:10.5, color:'rgba(255,255,255,0.45)', marginTop:1, lineHeight:1.5 }}>{o.d}</div>
+                <div style={{ fontSize:11, color:'rgba(255,255,255,0.45)', marginTop:1, lineHeight:1.5 }}>{o.d}</div>
               </div>
             </div>
           ))}
@@ -6062,7 +6063,7 @@ function UserManager({ data, onDataChange, currentUser }) {
                   <div style={{ display:'flex', alignItems:'center', gap:7 }}>
                     <span style={{ fontWeight: 600, fontSize: 13 }}>{u.prefix}{u.name}</span>
                     <span style={{
-                      fontSize:9, fontWeight:700, padding:'2px 8px', borderRadius:20,
+                      fontSize:11, fontWeight:700, padding:'2px 8px', borderRadius:20,
                       background: u.role === 'admin' ? C.primaryBg : u.role === 'assistant' ? C.mediumBg : C.lowBg,
                       color: u.role === 'admin' ? C.primary : u.role === 'assistant' ? C.medium : C.low,
                       border: `1px solid ${u.role === 'admin' ? '#BFDBFE' : u.role === 'assistant' ? C.mediumBorder : C.lowBorder}`,
@@ -6219,7 +6220,7 @@ function FirebaseSetup({ onConfigSave, syncStatus }) {
           'วาง config ด้านล่าง กด "เชื่อมต่อ"',
         ].map((s,i) => (
           <div key={i} style={{ display:'flex', gap:8, marginBottom:5, fontSize:12, color: C.primary, alignItems:'flex-start' }}>
-            <span style={{ width:18,height:18,borderRadius:'50%',background:'#1E40AF',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:700,flexShrink:0,marginTop:1 }}>{i+1}</span>
+            <span style={{ width:18,height:18,borderRadius:'50%',background:'#1E40AF',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,flexShrink:0,marginTop:1 }}>{i+1}</span>
             {s}
           </div>
         ))}
@@ -6336,7 +6337,7 @@ function CompetencyLog({ currentUser }) {
           ? <div style={{ fontSize: 12, color: C.textMuted }}>ยังไม่มีบันทึก</div>
           : logs.map(l => (
             <div key={l.id} style={{ padding: '10px 0', borderBottom: `1px solid ${C.border}`, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <div style={{ width: 40, height: 40, borderRadius: 8, background: C.primaryBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: C.primaryLight, textAlign: 'center', flexShrink: 0, lineHeight: 1.3 }}>
+              <div style={{ width: 40, height: 40, borderRadius: 8, background: C.primaryBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: C.primaryLight, textAlign: 'center', flexShrink: 0, lineHeight: 1.3 }}>
                 {l.hours}h
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -8692,7 +8693,7 @@ function SmartAlertBanner({ data, navigate }) {
               <span style={{ fontSize: 16, marginTop: 1 }}>{al.icon}</span>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: 12, color: C.text }}>{al.title}
-                  <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600,
+                  <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 600,
                     color: al.type === 'drp' ? C.high : C.medium,
                     background: al.type === 'drp' ? C.highBg : C.mediumBg,
                     border: `1px solid ${al.type === 'drp' ? C.highBorder : C.mediumBorder}`,
@@ -8705,11 +8706,11 @@ function SmartAlertBanner({ data, navigate }) {
               {al.type === 'drp' && (
                 <span onClick={(e) => { e.stopPropagation(); navigate('drpTracker-focus', al.patientId); }}
                   style={{
-                    fontSize: 10, color: '#fff', fontWeight: 700, whiteSpace: 'nowrap', marginTop: 1,
+                    fontSize: 11, color: '#fff', fontWeight: 700, whiteSpace: 'nowrap', marginTop: 1,
                     background: C.high, borderRadius: 6, padding: '3px 8px', cursor: 'pointer',
                   }}>📋 ติดตามใน DRP Tracker</span>
               )}
-              <span style={{ fontSize: 10, color: C.primaryLight, fontWeight: 600, whiteSpace: 'nowrap', marginTop: 2 }}>ดูข้อมูล →</span>
+              <span style={{ fontSize: 11, color: C.primaryLight, fontWeight: 600, whiteSpace: 'nowrap', marginTop: 2 }}>ดูข้อมูล →</span>
             </div>
           ))}
         </div>
@@ -8768,12 +8769,12 @@ function PatientTrendChart({ visits, diagnosis }) {
           return <circle cx={x} cy={y} r={3} fill="#3B82F6" />;
         })()}
       </svg>
-      <div style={{ fontSize: 10, color: C.textMuted, lineHeight: 1.8 }}>
+      <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.8 }}>
         {/* filter(Boolean) เดิมตัดค่า 0 ทิ้งด้วย (0 เป็นค่า CAT ที่ดีที่สุด/ถูกต้อง ไม่ใช่ "ไม่มีข้อมูล")
             ทำให้ผู้ป่วยที่ CAT ล่าสุดเป็น 0 (ไม่มีอาการเลย) ขึ้นคะแนนของ visit ก่อนหน้าแทนที่จะเป็น 0 */}
         {showCAT && hasCAT && <div style={{ color: C.medium }}>CAT {catPts.filter(v => v !== null).at(-1)}</div>}
         {showACT && hasACT && <div style={{ color: C.primaryLight }}>ACT {actPts.filter(v => v !== null).at(-1)}</div>}
-        <div style={{ color: C.textLight, fontSize: 9 }}>{sorted.length} visits</div>
+        <div style={{ color: C.textLight, fontSize: 11 }}>{sorted.length} visits</div>
       </div>
     </div>
   );
@@ -9063,6 +9064,14 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
       patients:     data.patients.filter(p => p.id !== id),
       visits:       data.visits.filter(v => v.patientId !== id),
       telepharmacy: data.telepharmacy.filter(t => t.patientId !== id),
+      // ลบข้อมูลที่อ้างถึงผู้ป่วยรายนี้ให้หมด — เดิมคิว walk-in / รายชื่อนัดประจำวัน / DRP tracker ตกค้าง
+      // โดยเฉพาะ scheduledCount ของ roster (ตัวหารตัวชี้วัด KPI6) ยังนับผู้ป่วยที่ถูกลบไปแล้ว
+      queueWalkIns: (data.queueWalkIns || []).filter(w => w.patientId !== id),
+      clinicDayRosters: (data.clinicDayRosters || []).map(r => (r.patientIds || []).includes(id)
+        ? { ...r, patientIds: r.patientIds.filter(x => x !== id), scheduledCount: Math.max(0, (Number(r.scheduledCount) || 0) - 1) }
+        : r),
+      drpTracker: Object.fromEntries(Object.entries(data.drpTracker || {})
+        .filter(([k]) => !data.visits.some(v => v.patientId === id && k.startsWith(v.id + '::')))),
     }, {
       user: currentUser ? `${currentUser.prefix}${currentUser.name}` : 'unknown',
       action: 'delete-patient', patientId: id,
@@ -9287,7 +9296,7 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
                     {r.diagnosis}
                     {r._dxUnrecognized && (
                       <span title={`ข้อความในไฟล์ "${r._dxRaw}" ไม่ตรงกับ COPD/Asthma ที่รู้จัก — ใช้ค่า default COPD ไปก่อน กรุณาตรวจสอบ/แก้ไขหลัง import`}
-                        style={{ marginLeft: 4, fontSize: 10, color: C.high, cursor: 'help' }}>⚠️</span>
+                        style={{ marginLeft: 4, fontSize: 11, color: C.high, cursor: 'help' }}>⚠️</span>
                     )}
                   </td>
                   <td style={{ padding: '6px 10px' }}>{r.phone || '—'}</td>
@@ -9342,22 +9351,22 @@ function PatientAICard({ patient, visits }) {
       <div style={{ display:'flex', alignItems:'center', gap:14, flexWrap:'wrap' }}>
         <div style={{ width:62, height:62, borderRadius:14, flexShrink:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', background:`${sc}14`, color:sc }}>
           <span style={{ fontSize:24, fontWeight:800, lineHeight:1 }}>{a.score}</span>
-          <span style={{ fontSize:8, fontWeight:600 }}>/100</span>
+          <span style={{ fontSize:11, fontWeight:600 }}>/100</span>
         </div>
         <div style={{ flex:1, minWidth:200 }}>
           <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:3 }}>
             <span style={{ fontSize:15 }}>🤖</span>
             <span style={{ fontSize:14, fontWeight:800, color:C.primary }}>AI Clinical Analysis</span>
-            <span style={{ fontSize:10.5, fontWeight:700, color:sc, background:`${sc}18`, padding:'2px 9px', borderRadius:20 }}>{a.scoreLevel}</span>
+            <span style={{ fontSize:11, fontWeight:700, color:sc, background:`${sc}18`, padding:'2px 9px', borderRadius:20 }}>{a.scoreLevel}</span>
           </div>
           <div style={{ fontSize:12.5, color:C.text, lineHeight:1.5 }}>{a.summary}</div>
         </div>
         <div style={{ display:'flex', gap:7, flexWrap:'wrap' }}>
           {trendChips.map(c => (
             <div key={c.key} style={{ textAlign:'center', background:C.bgAlt, borderRadius:9, padding:'6px 10px', minWidth:62 }}>
-              <div style={{ fontSize:9.5, color:C.textMuted, fontWeight:600, marginBottom:2 }}>{c.label}</div>
+              <div style={{ fontSize:11, color:C.textMuted, fontWeight:600, marginBottom:2 }}>{c.label}</div>
               <div style={{ fontSize:16, fontWeight:800, color:c.color, lineHeight:1 }}>{c.icon}</div>
-              <div style={{ fontSize:8.5, color:c.color, fontWeight:700, marginTop:1 }}>{c.status}</div>
+              <div style={{ fontSize:11, color:c.color, fontWeight:700, marginTop:1 }}>{c.status}</div>
             </div>
           ))}
         </div>
@@ -9515,8 +9524,8 @@ function VisitDetailModal({ open, patient, visit, onClose, onEdit, auditLog }) {
               { l: 'Peak Flow', v: vitals.peakFlow, u: 'L/min' },
             ].filter(x => x.v).map(x => (
               <div key={x.l} style={{ background: C.bgAlt, borderRadius: 8, padding: '8px 12px', textAlign: 'center' }}>
-                <div style={{ fontSize: 10, color: C.textMuted, fontWeight: 600 }}>{x.l}</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: C.text }}>{x.v}<span style={{ fontSize: 10, fontWeight: 500, color: C.textMuted }}> {x.u}</span></div>
+                <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 600 }}>{x.l}</div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: C.text }}>{x.v}<span style={{ fontSize: 11, fontWeight: 500, color: C.textMuted }}> {x.u}</span></div>
               </div>
             ))}
           </div>
@@ -9609,21 +9618,21 @@ function VisitDetailModal({ open, patient, visit, onClose, onEdit, auditLog }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
             {catScore != null && (
               <div style={{ background: C.bgAlt, borderRadius: 8, padding: '9px 13px' }}>
-                <div style={{ fontSize: 10, color: C.textMuted, fontWeight: 700 }}>CAT SCORE</div>
+                <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 700 }}>CAT SCORE</div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: catInterp?.color }}>{catScore}/40</div>
                 <div style={{ fontSize: 11, color: catInterp?.color }}>{catInterp?.label}</div>
               </div>
             )}
             {mmrc && (
               <div style={{ background: C.bgAlt, borderRadius: 8, padding: '9px 13px' }}>
-                <div style={{ fontSize: 10, color: C.textMuted, fontWeight: 700 }}>mMRC</div>
+                <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 700 }}>mMRC</div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: C.text }}>{mmrc.label}</div>
-                <div style={{ fontSize: 10.5, color: C.textMuted, lineHeight: 1.4 }}>{mmrc.desc}</div>
+                <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.4 }}>{mmrc.desc}</div>
               </div>
             )}
             {actScore != null && (
               <div style={{ background: C.bgAlt, borderRadius: 8, padding: '9px 13px' }}>
-                <div style={{ fontSize: 10, color: C.textMuted, fontWeight: 700 }}>ACT SCORE</div>
+                <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 700 }}>ACT SCORE</div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: actScore < 20 ? C.high : C.low }}>{actScore}/25</div>
                 <div style={{ fontSize: 11, color: actScore < 20 ? C.high : C.low }}>{actScore < 20 ? 'ควบคุมไม่ได้ดี' : 'ควบคุมได้ดี'}</div>
               </div>
@@ -9880,12 +9889,12 @@ function PatientHubTab({ data, patient, visits, navigate, onDataChange, onSwitch
               }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: C.text, minWidth: 90 }}>{fmtDMY(ev.date)}</span>
                 <span style={{
-                  fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 20,
+                  fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20,
                   color: ev.severity === 'Severe' ? '#DC2626' : ev.severity === 'Moderate' ? '#D97706' : '#6B7280',
                   background: ev.severity === 'Severe' ? '#FEF2F2' : ev.severity === 'Moderate' ? '#FFFBEB' : '#F3F4F6',
                 }}>{ev.severity || '—'}</span>
-                {ev.hospitalized && <span style={{ fontSize: 10.5, color: '#DC2626', fontWeight: 700 }}>🏥 นอนโรงพยาบาล</span>}
-                {ev.erVisit && <span style={{ fontSize: 10.5, color: '#DC2626', fontWeight: 700 }}>🚑 ER</span>}
+                {ev.hospitalized && <span style={{ fontSize: 11, color: '#DC2626', fontWeight: 700 }}>🏥 นอนโรงพยาบาล</span>}
+                {ev.erVisit && <span style={{ fontSize: 11, color: '#DC2626', fontWeight: 700 }}>🚑 ER</span>}
               </div>
             ))}
           </div>
@@ -9917,7 +9926,7 @@ function PatientHubTab({ data, patient, visits, navigate, onDataChange, onSwitch
                 <div key={r.id} style={{ padding: '10px 12px', borderRadius: 8, background: C.bgAlt, border: `1px solid ${C.border}` }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                     <span style={{ fontSize: 12.5, fontWeight: 700 }}>→ {r.referTo} [{(r.urgency || '').toUpperCase()}] · {fmtDMY(r.date)}</span>
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: r.feedbackReceived ? C.lowBg : C.highBg, color: r.feedbackReceived ? C.low : C.high }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: r.feedbackReceived ? C.lowBg : C.highBg, color: r.feedbackReceived ? C.low : C.high }}>
                       {r.feedbackReceived ? '✅ ได้รับ feedback' : '⏳ รอ feedback'}
                     </span>
                   </div>
@@ -10301,8 +10310,8 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
                                     border: `2px solid ${isNew ? '#F59E0B' : '#3B82F6'}`,
                                     fontSize: 12, lineHeight: '20px', fontWeight: 700, color: isNew ? '#92400E' : '#1E40AF',
                                   }}>{isNew ? '★' : '●'}</span>
-                                  {adh && <span style={{ fontSize: 9, color: adhColor, fontWeight: 700 }}>{adh[0]}</span>}
-                                  {med.dose && <span style={{ fontSize: 9, color: C.textMuted, maxWidth: 60, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{med.dose}</span>}
+                                  {adh && <span style={{ fontSize: 11, color: adhColor, fontWeight: 700 }}>{adh[0]}</span>}
+                                  {med.dose && <span style={{ fontSize: 11, color: C.textMuted, maxWidth: 60, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{med.dose}</span>}
                                 </div>
                               ) : isStopped ? (
                                 <span style={{ color: C.high, fontSize: 16, fontWeight: 700 }} title="หยุดยา">✕</span>
@@ -10399,7 +10408,7 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
               {zones && (
                 <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
                   {zones.map((z, i) => (
-                    <span key={i} style={{ fontSize: 10, color: z.textColor || C.textMuted, display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span key={i} style={{ fontSize: 11, color: z.textColor || C.textMuted, display: 'flex', alignItems: 'center', gap: 4 }}>
                       <span style={{ width: 10, height: 10, borderRadius: 2, background: z.color, display: 'inline-block', opacity: 0.7 }} />
                       {z.label}
                     </span>
@@ -10517,11 +10526,11 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
                               background: d.severity === 'High' ? '#FEF2F2' : d.severity === 'Medium' ? '#FFFBEB' : C.bgAlt,
                               border: `1px solid ${d.severity === 'High' ? '#FECACA' : d.severity === 'Medium' ? '#FDE68A' : C.border}`,
                             }}>
-                              <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 6px', borderRadius: 4, whiteSpace: 'nowrap', marginTop: 1,
+                              <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 6px', borderRadius: 4, whiteSpace: 'nowrap', marginTop: 1,
                                 background: d.severity === 'High' ? '#DC2626' : d.severity === 'Medium' ? '#D97706' : '#64748B',
                                 color: '#fff' }}>{d.code}</span>
                               <div style={{ flex: 1, fontSize: 12, color: C.text }}>{d.problemTh}</div>
-                              <span style={{ fontSize: 9, fontWeight: 700, color: d.severity === 'High' ? '#DC2626' : d.severity === 'Medium' ? '#D97706' : '#64748B', whiteSpace: 'nowrap' }}>{d.severity}</span>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: d.severity === 'High' ? '#DC2626' : d.severity === 'Medium' ? '#D97706' : '#64748B', whiteSpace: 'nowrap' }}>{d.severity}</span>
                             </div>
                           ))}
                         </div>
@@ -10719,7 +10728,7 @@ function InhalerChecklistCard({ entry, index, onChange, onRemove }) {
               <span style={{ fontSize: 13, color: stepsCorrect[si] ? '#059669' : C.text, lineHeight: 1.5 }}>
                 <strong style={{ color: C.textMuted }}>{si + 1}.</strong> {step}
                 {critical[si] && (
-                  <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: '#DC2626', background: '#FEE2E2', padding: '1px 6px', borderRadius: 8 }}>
+                  <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#DC2626', background: '#FEE2E2', padding: '1px 6px', borderRadius: 8 }}>
                     ⚠ จุดสำคัญ
                   </span>
                 )}
@@ -10790,7 +10799,7 @@ function AutoDRPPanel({ visit, patient, drp, onChange }) {
           <span style={{ fontSize: 16 }}>🤖</span>
           <div>
             <div style={{ fontSize: 12, fontWeight: 700 }}>Auto-Detected DRP ({detected.length})</div>
-            <div style={{ fontSize: 10, opacity: 0.85 }}>ระบบตรวจจับ DRP อัตโนมัติจากข้อมูล Visit</div>
+            <div style={{ fontSize: 11, opacity: 0.85 }}>ระบบตรวจจับ DRP อัตโนมัติจากข้อมูล Visit</div>
           </div>
         </div>
         <Btn size="sm" variant="ghost" onClick={acceptAll}
@@ -10802,11 +10811,11 @@ function AutoDRPPanel({ visit, patient, drp, onChange }) {
         {detected.map((d, i) => (
           <div key={i} style={{ padding: '9px 12px', borderRadius: 8, background: sevBg[d.severity], border: `1px solid ${sevBorder[d.severity]}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-              <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 12, background: sevColor[d.severity], color: '#fff' }}>
+              <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 12, background: sevColor[d.severity], color: '#fff' }}>
                 {d.code} · {sevTh[d.severity]}
               </span>
               <span style={{ fontSize: 12, fontWeight: 700, color: sevColor[d.severity] }}>{d.categoryEn}</span>
-              <span style={{ fontSize: 10, color: C.textMuted }}>({d.categoryTh})</span>
+              <span style={{ fontSize: 11, color: C.textMuted }}>({d.categoryTh})</span>
             </div>
             <div style={{ fontSize: 12, color: '#1F2937', lineHeight: 1.5 }}>{d.problemEn}</div>
             <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.5 }}>{d.problemTh}</div>
@@ -10955,7 +10964,7 @@ function DrugSearchBox({ value, onChange }) {
           <button onMouseDown={e => { e.stopPropagation(); selectDrug(''); }}
             style={{ background: 'none', border: 'none', color: C.textMuted, cursor: 'pointer', padding: '0 2px', fontSize: 14, flexShrink: 0, lineHeight: 1 }}>✕</button>
         )}
-        <span style={{ color: C.textMuted, fontSize: 10, flexShrink: 0, userSelect: 'none' }}>{open ? '▴' : '▾'}</span>
+        <span style={{ color: C.textMuted, fontSize: 11, flexShrink: 0, userSelect: 'none' }}>{open ? '▴' : '▾'}</span>
       </div>
 
       {open && (
@@ -10969,7 +10978,7 @@ function DrugSearchBox({ value, onChange }) {
           )}
           {sections.map((item, idx) => {
             if (item.header) return (
-              <div key={idx} style={{ padding: '6px 12px 3px', fontSize: 10, fontWeight: 800, color: C.primary, textTransform: 'uppercase', letterSpacing: 0.5, background: C.bgAlt, borderTop: idx > 0 ? `1px solid ${C.border}` : 'none', position: 'sticky', top: idx === 0 ? 0 : 'auto' }}>{item.header}</div>
+              <div key={idx} style={{ padding: '6px 12px 3px', fontSize: 11, fontWeight: 800, color: C.primary, textTransform: 'uppercase', letterSpacing: 0.5, background: C.bgAlt, borderTop: idx > 0 ? `1px solid ${C.border}` : 'none', position: 'sticky', top: idx === 0 ? 0 : 'auto' }}>{item.header}</div>
             );
             const si = selectables.indexOf(item);
             const isActive = si === activeIdx;
@@ -10991,7 +11000,7 @@ function DrugSearchBox({ value, onChange }) {
                 <div style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
                   {isSelected && <span style={{ fontSize: 11, color: C.low, flexShrink: 0 }}>✓</span>}
                   <span style={{ flex: 1, fontSize: 13, color: C.text, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
-                  <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 10, background: `${cc}18`, color: cc, flexShrink: 0, whiteSpace: 'nowrap' }}>{item.category}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 10, background: `${cc}18`, color: cc, flexShrink: 0, whiteSpace: 'nowrap' }}>{item.category}</span>
                 </div>
                 {info && isHovered && (
                   <div style={{
@@ -10999,7 +11008,7 @@ function DrugSearchBox({ value, onChange }) {
                     background: 'linear-gradient(135deg,#EFF6FF,#F0FDF4)', border: '1px solid #BFDBFE',
                     animation: 'rxRiseSm 0.18s ease',
                   }}>
-                    <div style={{ fontSize: 10, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{info.class}</div>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{info.class}</div>
                     <div style={{ fontSize: 11, color: '#1E3A8A', marginBottom: 5 }}>📌 {info.indication}</div>
                     <div style={{ fontSize: 11, color: '#374151', marginBottom: 6, lineHeight: 1.5 }}>⚙️ {info.mechanism}</div>
                     {info.keyPoints && (
@@ -11007,7 +11016,7 @@ function DrugSearchBox({ value, onChange }) {
                         {info.keyPoints.map((p, i) => <div key={i} style={{ fontSize: 11, color: '#374151', lineHeight: 1.4 }}>{p}</div>)}
                       </div>
                     )}
-                    {info.se && <div style={{ fontSize: 10, color: '#6B7280', marginTop: 5, borderTop: '1px solid #DBEAFE', paddingTop: 5 }}>⚡ ผลข้างเคียง: {info.se}</div>}
+                    {info.se && <div style={{ fontSize: 11, color: '#6B7280', marginTop: 5, borderTop: '1px solid #DBEAFE', paddingTop: 5 }}>⚡ ผลข้างเคียง: {info.se}</div>}
                   </div>
                 )}
               </div>
@@ -11061,8 +11070,8 @@ function MedRow({ med, index, onChange, onRemove, changeStatus, interactions, is
         transition: 'border-color 0.25s, background 0.25s',
       }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-start' }}>
-          {changeStatus === 'new'  && <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 12, background: '#FEF3C7', color: '#92400E', whiteSpace: 'nowrap' }}>NEW</span>}
-          {changeStatus === 'same' && <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 12, background: '#E0F2FE', color: '#0369A1', whiteSpace: 'nowrap' }}>เดิม</span>}
+          {changeStatus === 'new'  && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 12, background: '#FEF3C7', color: '#92400E', whiteSpace: 'nowrap' }}>NEW</span>}
+          {changeStatus === 'same' && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 12, background: '#E0F2FE', color: '#0369A1', whiteSpace: 'nowrap' }}>เดิม</span>}
           {!changeStatus && hasMajor && <span style={{ fontSize: 12 }}>🚨</span>}
           {!changeStatus && !hasMajor && myDDI.length > 0 && <span style={{ fontSize: 12 }}>⚠️</span>}
           {!changeStatus && !myDDI.length && <span style={{ width: 4 }} />}
@@ -11104,7 +11113,7 @@ function MedRow({ med, index, onChange, onRemove, changeStatus, interactions, is
           border: `1.5px solid #BFDBFE`, borderTop: `1px dashed #93C5FD`,
           animation: 'rxRiseSm 0.2s ease',
         }}>
-          <div style={{ fontWeight: 800, color: '#1E40AF', fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{drugInfo.class}</div>
+          <div style={{ fontWeight: 800, color: '#1E40AF', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{drugInfo.class}</div>
           <div style={{ color: '#1E3A8A', marginBottom: 4 }}>📌 {drugInfo.indication}</div>
           <div style={{ color: '#374151', marginBottom: 6 }}>⚙️ {drugInfo.mechanism}</div>
           {drugInfo.keyPoints?.map((p, i) => <div key={i} style={{ color: '#374151' }}>{p}</div>)}
@@ -11284,12 +11293,12 @@ function MiniVisitCard({ visit, isLatest, currentMedNames }) {
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
         <div>
-          <div style={{ fontSize: 9, fontWeight: 600, opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{labelText}</div>
+          <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{labelText}</div>
           <div style={{ fontSize: 12, fontWeight: 700, marginTop: 1 }}>{fmtDMY(visit.visitDate)}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1 }}>{days}</div>
-          <div style={{ fontSize: 9, opacity: 0.8 }}>วันก่อน</div>
+          <div style={{ fontSize: 11, opacity: 0.8 }}>วันก่อน</div>
         </div>
       </div>
 
@@ -11297,25 +11306,25 @@ function MiniVisitCard({ visit, isLatest, currentMedNames }) {
         {/* Stats grid */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginBottom: 8 }}>
           <div style={{ padding: '5px 7px', background: C.bgAlt, borderRadius: 5 }}>
-            <div style={{ fontSize: 8, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>Adherence</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>Adherence</div>
             <div style={{ marginTop: 2 }}><AdherenceBadge level={visit.adherence?.level || '—'} /></div>
           </div>
           <div style={{ padding: '5px 7px', background: C.bgAlt, borderRadius: 5 }}>
-            <div style={{ fontSize: 8, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>Exacerbation</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>Exacerbation</div>
             <div style={{ fontSize: 12, fontWeight: 700, marginTop: 1, color: (visit.exacerbation?.countThisYear ?? 0) >= 2 ? C.high : C.text }}>
               {visit.exacerbation?.countThisYear ?? 0} ครั้ง
-              {visit.exacerbation?.hospitalized && <span style={{ fontSize: 9, marginLeft: 3 }}>🏥</span>}
+              {visit.exacerbation?.hospitalized && <span style={{ fontSize: 11, marginLeft: 3 }}>🏥</span>}
             </div>
           </div>
           <div style={{ padding: '5px 7px', background: C.bgAlt, borderRadius: 5 }}>
-            <div style={{ fontSize: 8, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>เทคนิค</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>เทคนิค</div>
             <div style={{ marginTop: 2, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
               {(visit.inhalerTechnique || []).map((t, i) => <TechniqueBadge key={i} score={t.overallScore} />)}
-              {(!visit.inhalerTechnique || visit.inhalerTechnique.length === 0) && <span style={{ fontSize: 10, color: C.textMuted }}>—</span>}
+              {(!visit.inhalerTechnique || visit.inhalerTechnique.length === 0) && <span style={{ fontSize: 11, color: C.textMuted }}>—</span>}
             </div>
           </div>
           <div style={{ padding: '5px 7px', background: C.bgAlt, borderRadius: 5 }}>
-            <div style={{ fontSize: 8, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>Risk</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase' }}>Risk</div>
             <div style={{ marginTop: 2 }}><RiskBadge level={visit.riskLevel || 'Low'} /></div>
           </div>
         </div>
@@ -11323,15 +11332,15 @@ function MiniVisitCard({ visit, isLatest, currentMedNames }) {
         {/* Medications */}
         {visit.medications?.length > 0 && (
           <div style={{ marginBottom: 7 }}>
-            <div style={{ fontSize: 9, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 3 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 3 }}>
               💊 ยา ({visit.medications.length})
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {visit.medications.map((m, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, lineHeight: 1.35 }}>
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, lineHeight: 1.35 }}>
                   {isLatest && currentMedNames && (
                     <span style={{
-                      fontSize: 8, fontWeight: 700, padding: '0 4px', borderRadius: 8,
+                      fontSize: 11, fontWeight: 700, padding: '0 4px', borderRadius: 8,
                       background: currentMedNames.includes(m.name) ? '#E0F2FE' : '#FEE2E2',
                       color: currentMedNames.includes(m.name) ? '#0369A1' : '#B91C1C',
                       flexShrink: 0, minWidth: 9, textAlign: 'center',
@@ -11350,9 +11359,9 @@ function MiniVisitCard({ visit, isLatest, currentMedNames }) {
         {/* DRP */}
         {visit.drp?.noDRP === false && visit.drp?.items?.length > 0 && (
           <div style={{ marginBottom: 6 }}>
-            <div style={{ fontSize: 9, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', marginBottom: 2 }}>DRP</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', marginBottom: 2 }}>DRP</div>
             {visit.drp.items.map((d, i) => (
-              <div key={i} style={{ fontSize: 10, color: C.high, lineHeight: 1.3 }}>⚠ {d.replace(/\s*\(.+\)/, '')}</div>
+              <div key={i} style={{ fontSize: 11, color: C.high, lineHeight: 1.3 }}>⚠ {d.replace(/\s*\(.+\)/, '')}</div>
             ))}
           </div>
         )}
@@ -11360,8 +11369,8 @@ function MiniVisitCard({ visit, isLatest, currentMedNames }) {
         {/* Plan */}
         {visit.soap?.p && (
           <div style={{ padding: '5px 7px', borderRadius: 4, background: C.bgAlt, borderLeft: `2px solid ${C.accent}` }}>
-            <div style={{ fontSize: 8, fontWeight: 700, color: C.primary, textTransform: 'uppercase' }}>Plan</div>
-            <div style={{ fontSize: 10, color: C.text, marginTop: 2, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>{visit.soap.p}</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.primary, textTransform: 'uppercase' }}>Plan</div>
+            <div style={{ fontSize: 11, color: C.text, marginTop: 2, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>{visit.soap.p}</div>
           </div>
         )}
       </div>
@@ -11705,7 +11714,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
     if (showDraftPrompt) return;
     const editId = isEditing ? editingVisit.id : null;
     const handle = setTimeout(() => {
-      if (isVisitFormMeaningful(f, exacEvents)) saveDraft(patientId, editId, f);
+      if (isVisitFormMeaningful(f, exacEvents)) saveDraft(patientId, editId, f, exacEvents);
     }, 1000);
     return () => clearTimeout(handle);
   }, [f, patientId, isEditing, editingVisit?.id, showDraftPrompt, exacEvents]);
@@ -12232,7 +12241,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
                     {ev.hospitalized && <span style={{ fontSize: 11, color: C.high }}>🏥 นอน รพ.</span>}
                     {ev.erVisit && <span style={{ fontSize: 11, color: C.high }}>🚑 ER</span>}
                     {ev.autoLinked
-                      ? <span style={{ marginLeft: 'auto', fontSize: 10, color: C.textMuted, fontStyle: 'italic' }} title="ระบบเพิ่มให้อัตโนมัติจากการติ๊ก นอน รพ./ER ของ visit นี้ — ปลดติ๊กด้านบนเพื่อลบ">🔗 อัตโนมัติ</span>
+                      ? <span style={{ marginLeft: 'auto', fontSize: 11, color: C.textMuted, fontStyle: 'italic' }} title="ระบบเพิ่มให้อัตโนมัติจากการติ๊ก นอน รพ./ER ของ visit นี้ — ปลดติ๊กด้านบนเพื่อลบ">🔗 อัตโนมัติ</span>
                       : <button type="button" onClick={() => removeExacEvent(ev.id)} title="ลบรายการนี้ (ใช้แก้ไขกรณีพิมพ์ผิดเท่านั้น)" style={{
                           marginLeft: 'auto', background: 'none', border: 'none', color: C.textMuted, cursor: 'pointer', fontSize: 13, padding: 4,
                         }}>✕</button>}
@@ -12382,7 +12391,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
                   {ddiResults.map((ix, i) => (
                     <div key={i} style={{ fontSize: 11, display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                       <span style={{
-                        padding: '1px 7px', borderRadius: 10, fontWeight: 800, fontSize: 10, flexShrink: 0, whiteSpace: 'nowrap',
+                        padding: '1px 7px', borderRadius: 10, fontWeight: 800, fontSize: 11, flexShrink: 0, whiteSpace: 'nowrap',
                         background: ix.severity === 'major' ? '#FEE2E2' : '#FEF3C7',
                         color: ix.severity === 'major' ? '#991B1B' : '#92400E',
                         border: `1px solid ${ix.severity === 'major' ? '#FCA5A5' : '#FDE68A'}`,
@@ -12565,7 +12574,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
               <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:10 }}>
                 <span style={{ fontSize:16 }}>🤖</span>
                 <span style={{ fontSize:13, fontWeight:800, color:'#6D28D9' }}>AI ตรวจพบประเด็นทางคลินิก ({liveDRP.length})</span>
-                <span style={{ fontSize:10.5, color:C.textMuted }}>· ตรวจสดขณะกรอก — แก้ไขก่อนบันทึกได้</span>
+                <span style={{ fontSize:11, color:C.textMuted }}>· ตรวจสดขณะกรอก — แก้ไขก่อนบันทึกได้</span>
               </div>
               <div style={{ display:'flex', flexDirection:'column', gap:7 }}>
                 {liveDRP.map((d, i) => {
@@ -12583,7 +12592,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
                   );
                 })}
               </div>
-              <div style={{ fontSize:10.5, color:C.textMuted, marginTop:9, fontStyle:'italic' }}>
+              <div style={{ fontSize:11, color:C.textMuted, marginTop:9, fontStyle:'italic' }}>
                 * ประเด็นเหล่านี้จะถูกนำไปช่วยสร้าง SOAP/DRP อัตโนมัติด้านล่าง
               </div>
             </div>
@@ -12753,7 +12762,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
           {/* Risk panel */}
           <Card style={{ border: `2px solid ${riskColor}30`, padding: 16 }}>
             <div style={{ textAlign: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 5 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 5 }}>
                 ระดับความเสี่ยง (Auto)
               </div>
               <RiskBadge level={f.riskLevel} size="lg" />
@@ -12871,6 +12880,8 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
             }}>ยกเลิกร่าง</Btn>
             <Btn variant="primary" onClick={() => {
               setF(showDraftPrompt.data);
+              // เหตุการณ์กำเริบที่เพิ่มไว้ในร่างต้องกลับมาด้วย — เดิมร่างเก็บแต่ f ถ้ากรอกแค่เหตุการณ์ ฟอร์มกู้คืนมาว่างเปล่า
+              if (Array.isArray(showDraftPrompt.exacEvents)) setExacEvents(showDraftPrompt.exacEvents);
               setPrefillState('used');
               setShowDraftPrompt(null);
               // ร่างเก่าพา visitDate เดิมมาด้วย (เช่น เริ่มกรอกเมื่อวาน กู้คืนวันนี้) — ถ้าเป็น
@@ -12985,7 +12996,7 @@ function RiskScreeningView({ data, navigate }) {
                     <DiagBadge diagnosis={p.diagnosis} />
                     {pending && (
                       <span style={{
-                        fontSize: 10, fontWeight: 700, color: '#0369A1', background: '#E0F2FE',
+                        fontSize: 11, fontWeight: 700, color: '#0369A1', background: '#E0F2FE',
                         padding: '1px 7px', borderRadius: 20,
                       }}>📞 นัดโทรแล้ว</span>
                     )}
@@ -13210,7 +13221,7 @@ function DRPTrackerRow({ entry, onSave, navigate, users, canEdit = true, current
         background: entry.status === 'resolved' ? C.bgAlt : C.surface,
       }}>
         <span style={{
-          fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 20, whiteSpace: 'nowrap',
+          fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, whiteSpace: 'nowrap',
           color: sevColor, background: `${sevColor}18`, border: `1px solid ${sevColor}40`,
         }}>{entry.severity}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -13225,12 +13236,12 @@ function DRPTrackerRow({ entry, onSave, navigate, users, canEdit = true, current
         {entry.status === 'resolved' && entry.outcome && (
           entry.outcome.checked
             ? (entry.outcome.stillDetected
-                ? <span style={{ fontSize: 10, fontWeight: 700, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 20, padding: '2px 8px', whiteSpace: 'nowrap' }}>⚠ ยังพบปัญหาเดิม</span>
-                : <span style={{ fontSize: 10, fontWeight: 700, color: '#059669', background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 20, padding: '2px 8px', whiteSpace: 'nowrap' }}>✅ ยืนยันดีขึ้นแล้ว</span>)
-            : <span style={{ fontSize: 10, fontWeight: 700, color: '#6B7280', background: '#F3F4F6', border: '1px solid #E5E7EB', borderRadius: 20, padding: '2px 8px', whiteSpace: 'nowrap' }}>⏳ รอ visit ถัดไปยืนยัน</span>
+                ? <span style={{ fontSize: 11, fontWeight: 700, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 20, padding: '2px 8px', whiteSpace: 'nowrap' }}>⚠ ยังพบปัญหาเดิม</span>
+                : <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 20, padding: '2px 8px', whiteSpace: 'nowrap' }}>✅ ยืนยันดีขึ้นแล้ว</span>)
+            : <span style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', background: '#F3F4F6', border: '1px solid #E5E7EB', borderRadius: 20, padding: '2px 8px', whiteSpace: 'nowrap' }}>⏳ รอ visit ถัดไปยืนยัน</span>
         )}
-        {entry.assignedTo && <span style={{ fontSize: 10.5, color: C.textMuted, whiteSpace: 'nowrap' }}>👤 {entry.assignedTo}</span>}
-        {entry.interventionType && <span style={{ fontSize: 10.5, color: C.textMuted, whiteSpace: 'nowrap' }}>{DRP_INTERVENTION_LABEL[entry.interventionType]}</span>}
+        {entry.assignedTo && <span style={{ fontSize: 11, color: C.textMuted, whiteSpace: 'nowrap' }}>👤 {entry.assignedTo}</span>}
+        {entry.interventionType && <span style={{ fontSize: 11, color: C.textMuted, whiteSpace: 'nowrap' }}>{DRP_INTERVENTION_LABEL[entry.interventionType]}</span>}
         <span style={{ fontSize: 11, color: C.textLight, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>▼</span>
       </div>
       {open && (
@@ -13365,7 +13376,7 @@ function DRPTrackerView({ data, onDataChange, navigate, currentUser, initPatient
           <Card key={s.label} style={{ padding: '12px 14px' }}>
             <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 600 }}>{s.icon} {s.label}</div>
             <div style={{ fontSize: 22, fontWeight: 800, color: s.color, marginTop: 3 }}>{s.value}</div>
-            {s.sub && <div style={{ fontSize: 9.5, color: C.textMuted, marginTop: 2 }}>{s.sub}</div>}
+            {s.sub && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>{s.sub}</div>}
           </Card>
         ))}
       </div>
@@ -13551,7 +13562,7 @@ function TelepharmacyBatchSchedForm({ data, onDataChange, onClose }) {
               </div>
               {hasPending && (
                 <span title="ผู้ป่วยรายนี้มีนัด Telepharmacy ที่ยัง 'รอโทร' ค้างอยู่แล้ว — เลือกนัดซ้ำจะสร้างรายการ Pending อีกรายการ"
-                  style={{ fontSize: 10, fontWeight: 700, color: C.medium, background: C.mediumBg, border: `1px solid ${C.mediumBorder}`, padding: '2px 8px', borderRadius: 20, whiteSpace: 'nowrap' }}>
+                  style={{ fontSize: 11, fontWeight: 700, color: C.medium, background: C.mediumBg, border: `1px solid ${C.mediumBorder}`, padding: '2px 8px', borderRadius: 20, whiteSpace: 'nowrap' }}>
                   ⚠ มีนัดค้างอยู่
                 </span>
               )}
@@ -13670,7 +13681,7 @@ function TelepharmacyRecordForm({ data, onDataChange, selectedId, onClose }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {drpContext.slice(0, 5).map((d, i) => (
               <div key={i} style={{ fontSize: 11.5, color: '#78350F', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-                <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4, whiteSpace: 'nowrap', marginTop: 1,
+                <span style={{ fontSize: 11, fontWeight: 700, padding: '1px 5px', borderRadius: 4, whiteSpace: 'nowrap', marginTop: 1,
                   background: d.severity === 'High' ? '#FEE2E2' : d.severity === 'Medium' ? '#FEF3C7' : C.bg,
                   color: d.severity === 'High' ? '#DC2626' : d.severity === 'Medium' ? '#D97706' : '#64748B' }}>{d.severity}</span>
                 <span>{d.problemTh} → <span style={{ color: '#92400E', fontWeight: 600 }}>{d.actionTh}</span></span>
@@ -13842,7 +13853,7 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
         return (
           <div>
             <span style={{ fontSize: 12, color: C.high, fontWeight: 600 }}>{fmtDMY(r.scheduledDate)}</span>
-            <div style={{ fontSize: 10, color: C.high, fontWeight: 700 }}>⏰ เลย {daysLate} วัน</div>
+            <div style={{ fontSize: 11, color: C.high, fontWeight: 700 }}>⏰ เลย {daysLate} วัน</div>
           </div>
         );
       },
@@ -13851,7 +13862,7 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
       key: 'actualDate', label: 'โทรจริง', width: 140,
       render: r => r.actualDate
         ? <div><div style={{ fontSize: 12 }}>{fmtDMY(r.actualDate)} {r.callTime || ''}</div>
-            {r.callDuration > 0 && <div style={{ fontSize: 10, color: C.textMuted }}>⏱ {Math.floor(r.callDuration / 60)}:{String(r.callDuration % 60).padStart(2, '0')} นาที</div>}</div>
+            {r.callDuration > 0 && <div style={{ fontSize: 11, color: C.textMuted }}>⏱ {Math.floor(r.callDuration / 60)}:{String(r.callDuration % 60).padStart(2, '0')} นาที</div>}</div>
         : <span style={{ color: C.textMuted }}>—</span>,
     },
     {
@@ -13934,7 +13945,7 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
                   return (
                     <div key={r.id} title={pt ? `${pt.firstName} ${pt.lastName} — ${r.status}` : r.status}
                       onClick={() => { setSelectedId(r.id); setRecordOpen(true); }}
-                      style={{ fontSize: 9, fontWeight: 600, background: `${sc}15`, color: sc, border: `1px solid ${sc}30`, borderRadius: 4, padding: '1px 4px', marginBottom: 2, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      style={{ fontSize: 11, fontWeight: 600, background: `${sc}15`, color: sc, border: `1px solid ${sc}30`, borderRadius: 4, padding: '1px 4px', marginBottom: 2, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {pt ? pt.firstName : '—'}
                     </div>
                   );
@@ -14325,7 +14336,7 @@ function DataCompletenessCard({ data, navigate }) {
                   }}>
                     <span style={{ fontWeight: 700 }}>{p.name || '—'}</span>
                     <span style={{ color: C.textMuted }}>· HN {p.hn} · {p.diagnosis || '—'}</span>
-                    {navigate && <span style={{ marginLeft: 'auto', fontSize: 10.5, fontWeight: 700, color: C.primary }}>ดูประวัติ →</span>}
+                    {navigate && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: C.primary }}>ดูประวัติ →</span>}
                   </div>
                 ))}
               </div>
@@ -14484,7 +14495,7 @@ function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackup
                   ].map(({ label, value, color }) => (
                     <div key={label} style={{ flex: 1, textAlign: 'center', padding: '10px 8px', background: `${color}08`, borderRadius: 8, border: `1px solid ${color}20` }}>
                       <div style={{ fontSize: 22, fontWeight: 800, color }}>{value}</div>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: C.textMuted, marginTop: 2 }}>{label}</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: C.textMuted, marginTop: 2 }}>{label}</div>
                     </div>
                   ))}
                 </div>
@@ -14557,7 +14568,7 @@ function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackup
                 <div key={key} style={{ background: C.bg, borderRadius: 10, padding: '10px 14px' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, marginBottom: 4 }}>{title}</div>
                   <SparkLine data={mData} valueKey={key} color={color} max={max} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: C.textMuted, marginTop: 2 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: C.textMuted, marginTop: 2 }}>
                     <span>{mData[0]?.label}</span><span>{mData[mData.length-1]?.label}</span>
                   </div>
                   <div style={{ fontSize: 12, fontWeight: 700, color, marginTop: 4, textAlign: 'right' }}>
@@ -14817,7 +14828,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
               fontSize: 15, fontFamily: 'Sarabun, sans-serif', color: C.text,
             }} />
           <span style={{
-            fontSize: 10, fontWeight: 600, color: C.textMuted,
+            fontSize: 11, fontWeight: 600, color: C.textMuted,
             padding: '3px 8px', borderRadius: 5, border: `1px solid ${C.border}`,
             background: C.bgAlt,
           }}>ESC</span>
@@ -14836,7 +14847,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
               {/* Commands section */}
               {cmdResults.length > 0 && (
                 <>
-                  <div style={{ padding: '8px 18px 4px', fontSize: 10, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>ไปยังหน้า / คำสั่ง</div>
+                  <div style={{ padding: '8px 18px 4px', fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>ไปยังหน้า / คำสั่ง</div>
                   {cmdResults.map((c) => {
                     flatIdx++;
                     const idx = flatIdx;
@@ -14859,7 +14870,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
                           <div style={{ fontSize: 11, color: C.textMuted }}>{c.hint}</div>
                         </div>
                         <span style={{
-                          fontSize: 10, color: isHover ? C.primary : C.textMuted, fontWeight: 600,
+                          fontSize: 11, color: isHover ? C.primary : C.textMuted, fontWeight: 600,
                           padding: '3px 8px', borderRadius: 5,
                           border: `1px solid ${isHover ? C.primaryBorder : C.border}`,
                           background: isHover ? '#fff' : C.bgAlt, flexShrink: 0,
@@ -14873,7 +14884,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
               {/* Patients section */}
               {patientResults.length > 0 && (
                 <>
-                  <div style={{ padding: '10px 18px 4px', fontSize: 10, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>ผู้ป่วย</div>
+                  <div style={{ padding: '10px 18px 4px', fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>ผู้ป่วย</div>
                   {patientResults.map((p) => {
                     flatIdx++;
                     const idx = flatIdx;
@@ -14927,7 +14938,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
                         </div>
                         <RiskBadge level={p.riskLevel || 'Low'} />
                         <span style={{
-                          fontSize: 10, color: isHover ? C.primary : C.textMuted,
+                          fontSize: 11, color: isHover ? C.primary : C.textMuted,
                           fontWeight: 600, padding: '3px 8px', borderRadius: 5,
                           border: `1px solid ${isHover ? C.primaryBorder : C.border}`,
                           background: isHover ? '#fff' : C.bgAlt, flexShrink: 0,
@@ -14962,7 +14973,7 @@ function QuickSearch({ data, navigate, isOpen, onClose }) {
 const kbdStyle = {
   display: 'inline-block', padding: '1px 6px', borderRadius: 4,
   border: '1px solid #CBD5E1', background: C.surface, fontFamily: 'monospace',
-  fontSize: 10, color: '#475569', fontWeight: 600,
+  fontSize: 11, color: '#475569', fontWeight: 600,
 };
 
 Object.assign(window, { QuickSearch });
@@ -15073,7 +15084,7 @@ const MetricCard = ({ icon, label, value, subtitle, color = C.primary, suffix = 
         {numeric ? <AnimatedNumber value={parseFloat(raw)} decimals={decimals} suffix={suffix} /> : value}
       </div>
       <div style={{ position: 'relative', fontSize: 12, fontWeight: 600, opacity: 0.95, marginTop: 6 }}>{label}</div>
-      {subtitle && <div style={{ position: 'relative', fontSize: 10.5, opacity: 0.85, marginTop: 1 }}>{subtitle}</div>}
+      {subtitle && <div style={{ position: 'relative', fontSize: 11, opacity: 0.85, marginTop: 1 }}>{subtitle}</div>}
     </div>
   );
 };
@@ -15126,13 +15137,13 @@ const WeeklyCalendar = ({ data }) => {
               <div style={{ fontSize: 19, fontWeight: 800, color: isToday ? '#fff' : C.text, marginBottom: 6 }}>{dayNum}</div>
               {appts.length > 0 ? (
                 <div style={{
-                  fontSize: 10, fontWeight: 700, borderRadius: 20, padding: '2px 8px', display: 'inline-block',
+                  fontSize: 11, fontWeight: 700, borderRadius: 20, padding: '2px 8px', display: 'inline-block',
                   color: isToday ? '#1E40AF' : C.accent, background: isToday ? '#fff' : C.accentBg,
                 }}>
                   {appts.length} นัด
                 </div>
               ) : (
-                <div style={{ fontSize: 10, color: isToday ? 'rgba(255,255,255,0.6)' : C.textMuted }}>—</div>
+                <div style={{ fontSize: 11, color: isToday ? 'rgba(255,255,255,0.6)' : C.textMuted }}>—</div>
               )}
             </div>
           );
@@ -15169,7 +15180,7 @@ const PharmacistWorkload = ({ workloadMap }) => {
               </div>
               <div style={{ textAlign: 'right', flexShrink: 0 }}>
                 <div style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{count}</div>
-                <div style={{ fontSize: 10, color: C.textMuted }}>visits</div>
+                <div style={{ fontSize: 11, color: C.textMuted }}>visits</div>
               </div>
             </div>
           ))}
@@ -15943,7 +15954,7 @@ const QualityKPICard = ({ metric, icon, desc, targetLabel, onClick, numLabel, de
           {metric.den > 0 ? (
             <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 3 }} title={`${numLabel || 'ตัวเศษ'}: ${metric.num} · ${denLabel || 'ตัวส่วน'}: ${metric.den}`}>
               {metric.num} / {metric.den} {metric.unit.includes('%') ? 'ราย' : 'ครั้ง/ราย'}
-              {denLabel && <span style={{ display: 'block', fontSize: 10, marginTop: 1, color: '#B0B7C3' }}>{denLabel}</span>}
+              {denLabel && <span style={{ display: 'block', fontSize: 11, marginTop: 1, color: '#B0B7C3' }}>{denLabel}</span>}
             </div>
           ) : (
             <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 3 }}>ยังไม่มีผู้ป่วยกลุ่มนี้ในช่วงเวลาที่เลือก</div>
@@ -15974,7 +15985,7 @@ const QualityKPICard = ({ metric, icon, desc, targetLabel, onClick, numLabel, de
             background: barColor, transition: 'width 0.6s ease',
           }} />
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: '#9CA3AF' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 11, color: '#9CA3AF' }}>
           <span>0</span>
           <span style={{ fontWeight: 700, color: '#6B7280' }}>เป้า: {targetLabel}</span>
         </div>
@@ -15986,7 +15997,7 @@ const QualityKPICard = ({ metric, icon, desc, targetLabel, onClick, numLabel, de
           {[{ dx: 'copd', label: 'COPD', bg: '#EFF6FF', fg: '#1D4ED8' }, { dx: 'asthma', label: 'Asthma', bg: '#F5F3FF', fg: '#6D28D9' }].map(({ dx, label, bg, fg }) => {
             const b = metric.breakdown[dx];
             return (
-              <div key={dx} style={{ flex: 1, background: bg, borderRadius: 8, padding: '5px 9px', fontSize: 10.5 }}>
+              <div key={dx} style={{ flex: 1, background: bg, borderRadius: 8, padding: '5px 9px', fontSize: 11 }}>
                 <span style={{ fontWeight: 700, color: fg }}>{label}</span>
                 <span style={{ color: '#6B7280', marginLeft: 4 }}>{b.den > 0 ? `${b.value}${metric.unit} (${b.num}/${b.den})` : 'ไม่มีข้อมูล'}</span>
               </div>
@@ -16177,7 +16188,7 @@ const KPIDetailModal = ({ open, onClose, data, metricKey, metric, icon, targetLa
                     flex: '1 1 90px', textAlign: 'center', padding: '8px 10px', borderRadius: 10,
                     background: p ? '#F0FDF4' : '#FEF2F2', border: `1px solid ${p ? '#BBF7D0' : '#FECACA'}`,
                   }}>
-                    <div style={{ fontSize: 10, color: C.textMuted, fontWeight: 600 }}>{t.label}</div>
+                    <div style={{ fontSize: 11, color: C.textMuted, fontWeight: 600 }}>{t.label}</div>
                     <div style={{ fontSize: 16, fontWeight: 800, color: p ? '#059669' : '#DC2626' }}>{m.value}{m.unit === '%' ? '%' : ''}</div>
                   </div>
                 );
@@ -16309,7 +16320,7 @@ const KPIDetailModal = ({ open, onClose, data, metricKey, metric, icon, targetLa
                       <td style={{ padding: '7px 12px', color: C.textMuted }}>{m.den}</td>
                       <td style={{ padding: '7px 12px' }}>
                         <span style={{
-                          padding: '2px 9px', borderRadius: 20, fontSize: 10.5, fontWeight: 700,
+                          padding: '2px 9px', borderRadius: 20, fontSize: 11, fontWeight: 700,
                           background: p ? '#F0FDF4' : '#FEF2F2', color: p ? '#059669' : '#DC2626',
                         }}>{p ? '✅ ผ่าน' : '⚠ ไม่ผ่าน'}</span>
                       </td>
@@ -16394,7 +16405,7 @@ const ActionCenterCard = ({ patients, dateRange, navigate }) => {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
                 {p.issues.map((iss, j) => (
                   <span key={j} title={iss.reason} style={{
-                    fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 20,
+                    fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 20,
                     background: C.surface, color: iss.metricColor || '#DC2626', border: `1px solid ${iss.metricColor || '#DC2626'}55`,
                   }}>{iss.metricIcon} {iss.metricLabel}</span>
                 ))}
@@ -16563,7 +16574,7 @@ const QualityKPIsDashboard = ({ data, navigate }) => {
             display: 'flex', alignItems: 'center', gap: 7, letterSpacing: '0.02em',
           }}>
             <span style={{ fontSize: 16 }}>🏆</span> ตัวชี้วัดคุณภาพ COPD/Asthma Clinic
-            <span style={{ fontSize: 10, fontWeight: 600, opacity: 0.55, marginLeft: 2 }}>HA Accreditation</span>
+            <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.55, marginLeft: 2 }}>HA Accreditation</span>
           </div>
           <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.01em' }}>
             {score >= 80 ? '✨ คุณภาพดีเยี่ยม' : score >= 50 ? 'กำลังพัฒนา' : '⚠ ต้องเร่งปรับปรุง'}
@@ -16597,7 +16608,7 @@ const QualityKPIsDashboard = ({ data, navigate }) => {
             }} className="rx-kpihero-stat">
               <div style={{ fontSize: 13, marginBottom: 2, opacity: 0.85 }}>{s.icon}</div>
               <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.1 }}><AnimatedNumber value={s.n} /></div>
-              <div style={{ fontSize: 10, opacity: 0.65, marginTop: 2 }}>{s.l}</div>
+              <div style={{ fontSize: 11, opacity: 0.65, marginTop: 2 }}>{s.l}</div>
             </div>
           ))}
         </div>
@@ -16946,7 +16957,7 @@ const KPITrendTable = ({ trend, metrics }) => {
                     return (
                       <td key={t.label} style={{ padding: '9px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <span style={{ fontWeight: 700, color: isPass ? '#059669' : '#DC2626' }}>{m.value}{m.unit === '%' ? '%' : ''}</span>
-                        <div style={{ fontSize: 9.5, color: C.textMuted }}>{m.num}/{m.den}</div>
+                        <div style={{ fontSize: 11, color: C.textMuted }}>{m.num}/{m.den}</div>
                       </td>
                     );
                   })}
@@ -16986,7 +16997,7 @@ const PatientRosterTable = ({ roster, dateRange }) => {
             <thead>
               <tr style={{ background: C.bgAlt }}>
                 {['ชื่อ-สกุล','HN','โรค','Visit ล่าสุด','Exacerb.','ER/Admit','ICS','LABA/LAMA','เทคนิคผ่าน','Adherence ดี'].map((h,i) => (
-                  <th key={i} style={{ padding: '8px 10px', textAlign: 'left', borderBottom: `1px solid ${C.border}`, fontSize: 10.5, fontWeight: 700, color: C.textMuted, whiteSpace: 'nowrap' }}>{h}</th>
+                  <th key={i} style={{ padding: '8px 10px', textAlign: 'left', borderBottom: `1px solid ${C.border}`, fontSize: 11, fontWeight: 700, color: C.textMuted, whiteSpace: 'nowrap' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -17044,7 +17055,7 @@ const NoShowTable = ({ noShowRoster, dateRange }) => {
             <thead>
               <tr style={{ background: C.bgAlt }}>
                 {['ชื่อ-สกุล','HN','โรค','วันนัดเดิม'].map((h,i) => (
-                  <th key={i} style={{ padding: '8px 10px', textAlign: 'left', borderBottom: `1px solid ${C.border}`, fontSize: 10.5, fontWeight: 700, color: C.textMuted, whiteSpace: 'nowrap' }}>{h}</th>
+                  <th key={i} style={{ padding: '8px 10px', textAlign: 'left', borderBottom: `1px solid ${C.border}`, fontSize: 11, fontWeight: 700, color: C.textMuted, whiteSpace: 'nowrap' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -17328,7 +17339,7 @@ const ProgressRing = ({ pct, size = 84, stroke = 9, color = '#2563EB', label, su
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ fontSize: size > 70 ? 19 : 15, fontWeight: 800, color }}><AnimatedNumber value={pct} decimals={0} suffix="%" /></div>
-        {sub && <div style={{ fontSize: 9, color: C.textMuted, marginTop: 1 }}>{sub}</div>}
+        {sub && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 1 }}>{sub}</div>}
       </div>
     </div>
   );
@@ -17531,7 +17542,7 @@ const InsightsDashboard = ({ data }) => {
               <AnimatedNumber value={c.value} suffix={c.suffix || ''} />
             </div>
             <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.95, marginTop: 6 }}>{c.label}</div>
-            <div style={{ fontSize: 10, opacity: 0.75, marginTop: 1 }}>{c.sub}</div>
+            <div style={{ fontSize: 11, opacity: 0.75, marginTop: 1 }}>{c.sub}</div>
           </div>
         ))}
       </div>
@@ -17635,7 +17646,7 @@ const InsightsDashboard = ({ data }) => {
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{p.visits} visits</div>
-                      <div style={{ fontSize: 10, color: C.high }}>{p.drp} DRP</div>
+                      <div style={{ fontSize: 11, color: C.high }}>{p.drp} DRP</div>
                     </div>
                   </div>
                 );
@@ -17777,7 +17788,7 @@ const HAIndicators = ({ data }) => {
                   <div style={{ fontSize: 18, fontWeight: 800, color: ind.ok ? C.low : C.high }}>{ind.value}</div>
                 </div>
                 {ind.d != null && (
-                  <div style={{ fontSize: 10, color: C.textMuted }}>{ind.n}/{ind.d} รายการ</div>
+                  <div style={{ fontSize: 11, color: C.textMuted }}>{ind.n}/{ind.d} รายการ</div>
                 )}
                 <div style={{ height: 4, background: '#E2E8F0', borderRadius: 2, overflow: 'hidden', marginTop: 6 }}>
                   {ind.d > 0 && (
@@ -17974,7 +17985,7 @@ const NotificationBadge = ({ count }) => {
   if (count === 0) return null;
   return (
     <span style={{
-      background: C.high, color: '#fff', fontSize: 10, fontWeight: 700,
+      background: C.high, color: '#fff', fontSize: 11, fontWeight: 700,
       borderRadius: '50%', width: 18, height: 18, display: 'inline-flex',
       alignItems: 'center', justifyContent: 'center', marginLeft: 6,
     }}>{count > 9 ? '9+' : count}</span>
@@ -20117,7 +20128,7 @@ function PCNEPanel({ pcne, onChange }) {
                   {opt.subs.map(sub => (
                     <button key={sub} onClick={() => onChange({ ...p, [field]: sub })}
                       style={{
-                        fontSize: 10, padding: '2px 7px', borderRadius: 4, cursor: 'pointer',
+                        fontSize: 11, padding: '2px 7px', borderRadius: 4, cursor: 'pointer',
                         background: value === sub ? C.primaryLight : C.bg,
                         color: value === sub ? '#fff' : C.textMuted,
                         border: 'none', fontFamily: 'inherit',
@@ -20740,7 +20751,7 @@ function RCAModal({ open, onClose, patient, triggerEvent, onSave }) {
             <div key={n} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
               <div style={{ width: 24, height: 24, borderRadius: '50%', background: C.primaryLight, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0, marginTop: 6 }}>{n}</div>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 10, color: C.textMuted, marginBottom: 2 }}>Why {n}?</div>
+                <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 2 }}>Why {n}?</div>
                 <input value={form[`why${n}`]} onChange={e => set(`why${n}`, e.target.value)}
                   placeholder={`สาเหตุระดับที่ ${n}...`}
                   style={{ width: '100%', padding: '6px 10px', border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontFamily: 'inherit' }} />
@@ -20880,7 +20891,7 @@ function HAComplianceDashboard({ data, onDataChange, currentUser }) {
             <div style={{ fontSize: 20, marginBottom: 4 }}>{k.icon}</div>
             <div style={{ fontSize: 22, fontWeight: 800, color: k.color }}>{k.value}</div>
             <div style={{ fontSize: 11, fontWeight: 600, color: C.textMuted }}>{k.label}</div>
-            {k.sub && <div style={{ fontSize: 10, color: k.color, marginTop: 2, fontWeight: 700 }}>{k.sub}</div>}
+            {k.sub && <div style={{ fontSize: 11, color: k.color, marginTop: 2, fontWeight: 700 }}>{k.sub}</div>}
           </Card>
         ))}
       </div>
@@ -20948,7 +20959,7 @@ function HAComplianceDashboard({ data, onDataChange, currentUser }) {
                   <div key={r.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontWeight: 700, color: r.severity === 'severe' || r.severity === 'fatal' ? C.high : C.text }}>{r.suspectedDrug}</span>
-                      <span style={{ fontSize: 10, color: C.textMuted }}>{r.reportDate}</span>
+                      <span style={{ fontSize: 11, color: C.textMuted }}>{r.reportDate}</span>
                     </div>
                     <div style={{ color: C.textMuted }}>{pt2?.firstName} {pt2?.lastName} · {r.causality} · {r.severity}</div>
                   </div>
@@ -20969,7 +20980,7 @@ function HAComplianceDashboard({ data, onDataChange, currentUser }) {
                   <div key={r.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontWeight: 700, color: urgColor }}>→ {r.referTo} [{r.urgency?.toUpperCase()}]</span>
-                      <span style={{ fontSize: 10, background: r.feedbackReceived ? C.lowBg : C.highBg, color: r.feedbackReceived ? C.low : C.high, padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>{r.feedbackReceived ? 'ได้รับ feedback' : 'รอ feedback'}</span>
+                      <span style={{ fontSize: 11, background: r.feedbackReceived ? C.lowBg : C.highBg, color: r.feedbackReceived ? C.low : C.high, padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>{r.feedbackReceived ? 'ได้รับ feedback' : 'รอ feedback'}</span>
                     </div>
                     <div style={{ color: C.textMuted }}>{pt2?.firstName} · {r.problem?.slice(0, 60)}</div>
                   </div>
@@ -20990,7 +21001,7 @@ function HAComplianceDashboard({ data, onDataChange, currentUser }) {
                   <div key={r.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontWeight: 700 }}>{r.type === 'admission' ? '🏥 Admission' : '🏠 Discharge'} — {r.rows?.length || 0} รายการยา</span>
-                      <span style={{ fontSize: 10, color: C.textMuted }}>{fmtDMY(r.date)}</span>
+                      <span style={{ fontSize: 11, color: C.textMuted }}>{fmtDMY(r.date)}</span>
                     </div>
                     <div style={{ color: discCount > 0 ? C.high : C.textMuted }}>{pt2?.firstName} {discCount > 0 ? `· ⚠ Discrepancy ${discCount} รายการ` : '· ไม่มี Discrepancy'}</div>
                   </div>
@@ -21114,12 +21125,12 @@ function Sidebar({ view, navigate, data, syncStatus, currentUser, mobile = false
         {!collapsed && <>
           <div className="rx-nav-label" style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 12.5, fontWeight: active ? 700 : 500, color: active ? '#FFFFFF' : '#A8C5DA', lineHeight: 1.3 }}>{n.label}</div>
-            <div className="rx-nav-sub" style={{ fontSize: 10, color: active ? '#93C5FD' : '#4A6480', marginTop: 1 }}>{n.sub}</div>
+            <div className="rx-nav-sub" style={{ fontSize: 11, color: active ? '#93C5FD' : '#4A6480', marginTop: 1 }}>{n.sub}</div>
           </div>
           {badge > 0 && (
             <span className="rx-nav-badge" style={{
               background: n.id === 'risk' ? '#EF4444' : '#06B6D4',
-              color: '#fff', fontSize: 10, fontWeight: 700,
+              color: '#fff', fontSize: 11, fontWeight: 700,
               padding: '2px 8px', borderRadius: 20, flexShrink: 0,
               boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
             }}>{badge}</span>
@@ -21181,7 +21192,7 @@ function Sidebar({ view, navigate, data, syncStatus, currentUser, mobile = false
           </div>
           {!collapsed && <div className="rx-logo-text">
             <div style={{ fontSize: 13.5, fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2, letterSpacing: '-0.2px' }}>Rx-COPD/Asthma</div>
-            <div style={{ fontSize: 10, color: 'rgba(148,163,184,0.8)', marginTop: 1 }}>Pharmaceutical Care</div>
+            <div style={{ fontSize: 11, color: 'rgba(148,163,184,0.8)', marginTop: 1 }}>Pharmaceutical Care</div>
           </div>}
         </div>
         {!mobile && (
@@ -21211,7 +21222,7 @@ function Sidebar({ view, navigate, data, syncStatus, currentUser, mobile = false
             <div style={{ fontSize: 12, fontWeight: 700, color: '#FFFFFF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {currentUser.prefix}{currentUser.name}
             </div>
-            <div style={{ fontSize: 10, display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, color: '#4A6480' }}>
+            <div style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, color: '#4A6480' }}>
               <div className={syncStatus === 'syncing' ? 'rx-pulse' : ''} style={{ width: 7, height: 7, borderRadius: '50%', background: syncCfg.dot, flexShrink: 0 }} />
               <span>{syncCfg.label}</span>
             </div>
@@ -21223,7 +21234,7 @@ function Sidebar({ view, navigate, data, syncStatus, currentUser, mobile = false
       <nav style={{ flex: 1, overflowY: 'auto', padding: '10px 8px 4px' }}>
         {mainNav.map(n => <NavBtn key={n.id} n={n} />)}
 
-        {!collapsed && <div className="rx-nav-section" style={{ margin: '10px 12px 6px', fontSize: 10, fontWeight: 700, color: '#2D4A6E', textTransform: 'uppercase', letterSpacing: '0.08em' }}>เครื่องมือเพิ่มเติม</div>}
+        {!collapsed && <div className="rx-nav-section" style={{ margin: '10px 12px 6px', fontSize: 11, fontWeight: 700, color: '#2D4A6E', textTransform: 'uppercase', letterSpacing: '0.08em' }}>เครื่องมือเพิ่มเติม</div>}
         {extraNav.filter(n => n.id !== 'settings' || currentUser?.role === 'admin').map(n => <NavBtn key={n.id} n={n} />)}
       </nav>
 
@@ -21232,14 +21243,14 @@ function Sidebar({ view, navigate, data, syncStatus, currentUser, mobile = false
         <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
           <div style={{ flex: 1, background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: '7px 10px' }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: '#93C5FD' }}>{data.patients.length}</div>
-            <div style={{ fontSize: 9, color: '#4A6480', marginTop: 1 }}>ผู้ป่วยทั้งหมด</div>
+            <div style={{ fontSize: 11, color: '#4A6480', marginTop: 1 }}>ผู้ป่วยทั้งหมด</div>
           </div>
           <div style={{ flex: 1, background: 'rgba(239,68,68,0.1)', borderRadius: 8, padding: '7px 10px', border: highRisk > 0 ? '1px solid rgba(239,68,68,0.2)' : 'none' }}>
             <div style={{ fontSize: 16, fontWeight: 800, color: '#FCA5A5' }}>{highRisk}</div>
-            <div style={{ fontSize: 9, color: '#4A6480', marginTop: 1 }}>High Risk</div>
+            <div style={{ fontSize: 11, color: '#4A6480', marginTop: 1 }}>High Risk</div>
           </div>
         </div>
-        <div style={{ fontSize: 9, color: '#2D4A6E', lineHeight: 1.6 }}>
+        <div style={{ fontSize: 11, color: '#2D4A6E', lineHeight: 1.6 }}>
           <div style={{ fontWeight: 700, color: 'rgba(147,197,253,0.6)', marginBottom: 1 }}>จัดทำโดย</div>
           <div style={{ color: '#6B8AAF' }}>ภก.อนัส มะยีแต · โรงพยาบาลกรงปินัง</div>
         </div>
@@ -21353,7 +21364,7 @@ function DonutChart({ segments, size = 120, strokeWidth = 20, centerLabel, cente
       {centerLabel !== undefined && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ fontSize: size > 100 ? 22 : 16, fontWeight: 800, color: C.primary, lineHeight: 1 }}>{centerLabel}</div>
-          {centerSub && <div style={{ fontSize: 9, color: C.textMuted, marginTop: 3, textAlign: 'center' }}>{centerSub}</div>}
+          {centerSub && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 3, textAlign: 'center' }}>{centerSub}</div>}
         </div>
       )}
     </div>
@@ -21377,7 +21388,7 @@ function VisitTrendBars({ visits }) {
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 70, padding: '0 4px' }}>
       {months.map((m, i) => (
         <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: C.text, opacity: m.count > 0 ? 1 : 0 }}>{m.count}</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.text, opacity: m.count > 0 ? 1 : 0 }}>{m.count}</div>
           <div style={{
             width: '100%', borderRadius: '4px 4px 0 0',
             height: Math.max(4, (m.count / max) * 44),
@@ -21387,7 +21398,7 @@ function VisitTrendBars({ visits }) {
             transition: 'height 0.6s cubic-bezier(0.34,1.56,0.64,1)',
             transitionDelay: i * 0.08 + 's',
           }} />
-          <div style={{ fontSize: 9, color: C.textMuted, whiteSpace: 'nowrap' }}>{m.label}</div>
+          <div style={{ fontSize: 11, color: C.textMuted, whiteSpace: 'nowrap' }}>{m.label}</div>
         </div>
       ))}
     </div>
@@ -21421,7 +21432,7 @@ function AIInsightsPanel({ data, navigate }) {
         <span style={{ fontSize:20 }}>🤖</span>
         <div>
           <div style={{ fontSize:15, fontWeight:800, letterSpacing:'-0.2px' }}>AI Insights</div>
-          <div style={{ fontSize:10.5, opacity:0.85 }}>วิเคราะห์บนเครื่อง · ปลอดภัยตาม PDPA · อัปเดตอัตโนมัติ</div>
+          <div style={{ fontSize:11, opacity:0.85 }}>วิเคราะห์บนเครื่อง · ปลอดภัยตาม PDPA · อัปเดตอัตโนมัติ</div>
         </div>
       </div>
 
@@ -21430,7 +21441,7 @@ function AIInsightsPanel({ data, navigate }) {
         <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(140px, 1fr))', gap:10, marginBottom:16 }}>
           {kpiCards.map((k, i) => (
             <div key={i} className="rx-hover-1" style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:12, padding:'11px 13px' }}>
-              <div style={{ fontSize:10.5, color:C.textMuted, fontWeight:600, marginBottom:5 }}>{k.icon} {k.label}</div>
+              <div style={{ fontSize:11, color:C.textMuted, fontWeight:600, marginBottom:5 }}>{k.icon} {k.label}</div>
               <div style={{ fontSize:22, fontWeight:800, color:k.color, lineHeight:1 }}>
                 {k.value}<span style={{ fontSize:12, fontWeight:600, color:C.textMuted }}>{k.suffix}</span>
               </div>
@@ -21471,7 +21482,7 @@ function AIInsightsPanel({ data, navigate }) {
                       <span style={{ fontSize:13, fontWeight:700, color:C.text, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
                         {patient.prefix}{patient.firstName} {patient.lastName}
                       </span>
-                      <span style={{ fontSize:9.5, fontWeight:700, color:scoreColor(score), background:`${scoreColor(score)}18`, padding:'1px 7px', borderRadius:20, flexShrink:0 }}>{scoreLevel}</span>
+                      <span style={{ fontSize:11, fontWeight:700, color:scoreColor(score), background:`${scoreColor(score)}18`, padding:'1px 7px', borderRadius:20, flexShrink:0 }}>{scoreLevel}</span>
                     </div>
                     <div style={{ fontSize:11, color:C.textMuted, marginTop:2, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
                       {topAlert ? `${topAlert.icon} ${topAlert.title}` : summary}
@@ -21648,7 +21659,7 @@ function ImportHOSxPQueueModal({ open, onClose, data, onDataChange, todayStr, ta
                 <span style={{ fontSize: 12, fontWeight: 700, color: patient ? C.low : C.high, width: 18 }}>{patient ? '✓' : '✕'}</span>
                 <span style={{ fontSize: 12.5, fontWeight: 600, flex: 1 }}>{row.prefix}{row.firstName} {row.lastName}</span>
                 <span style={{ fontSize: 11.5, color: C.textMuted }}>HN {row.hn}</span>
-                {!patient && <span style={{ fontSize: 10.5, fontWeight: 700, color: C.high, background: C.surface, padding: '1px 7px', borderRadius: 10, border: `1px solid ${C.highBorder}` }}>ไม่พบในระบบ</span>}
+                {!patient && <span style={{ fontSize: 11, fontWeight: 700, color: C.high, background: C.surface, padding: '1px 7px', borderRadius: 10, border: `1px solid ${C.highBorder}` }}>ไม่พบในระบบ</span>}
               </div>
             ))}
           </div>
@@ -22040,7 +22051,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
             { n: highRisk.length,       label:'High Risk',     icon:'🔴' },
           ].map(s => (
             <div key={s.label} style={{ background:'rgba(255,255,255,0.13)', borderRadius:14, padding:'12px 18px', backdropFilter:'blur(8px)', border:'1px solid rgba(255,255,255,0.2)', minWidth: 96 }}>
-              <div style={{ fontSize:10, color:'rgba(255,255,255,0.85)', textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:4, fontWeight:600 }}>{s.icon} {s.label}</div>
+              <div style={{ fontSize:11, color:'rgba(255,255,255,0.85)', textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:4, fontWeight:600 }}>{s.icon} {s.label}</div>
               <div style={{ fontSize:28, fontWeight:800 }}><CountUp value={s.n} /></div>
             </div>
           ))}
@@ -22102,7 +22113,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
               {[{n:checkedInCount,l:'มาแล้ว',c:'#4ADE80'},{n:waitingCount,l:'รอ',c:'#FDE68A'}].map(x => (
                 <div key={x.l} style={{ background:'rgba(255,255,255,0.15)', borderRadius:10, padding:'8px 16px', textAlign:'center' }}>
                   <div style={{ fontSize:22, fontWeight:800, color:x.c }}>{x.n}</div>
-                  <div style={{ fontSize:10, opacity:0.85 }}>{x.l}</div>
+                  <div style={{ fontSize:11, opacity:0.85 }}>{x.l}</div>
                 </div>
               ))}
             </div>
@@ -22126,9 +22137,9 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                     <span style={{ fontWeight:700, fontSize:13 }}>{p.prefix}{p.firstName} {p.lastName}</span>
                     <DiagBadge diagnosis={p.diagnosis} />
                     <RiskBadge level={p.riskLevel||'Low'} />
-                    {walkIn && <span style={{ fontSize:10, fontWeight:700, color:'#7C3AED', background:'#F3E8FF', padding:'1px 7px', borderRadius:12, border:'1px solid #E9D5FF' }}>🚶 Walk-in</span>}
+                    {walkIn && <span style={{ fontSize:11, fontWeight:700, color:'#7C3AED', background:'#F3E8FF', padding:'1px 7px', borderRadius:12, border:'1px solid #E9D5FF' }}>🚶 Walk-in</span>}
                     {(p.allergies||[]).filter(a=>!a.startsWith('NKDA')).length > 0 &&
-                      <span style={{ fontSize:10, fontWeight:700, color:C.high, background:C.highBg, padding:'1px 7px', borderRadius:12, border:`1px solid ${C.highBorder}` }}>⚠ แพ้ยา</span>}
+                      <span style={{ fontSize:11, fontWeight:700, color:C.high, background:C.highBg, padding:'1px 7px', borderRadius:12, border:`1px solid ${C.highBorder}` }}>⚠ แพ้ยา</span>}
                   </div>
                   <div style={{ fontSize:11, color:C.textMuted, marginTop:2 }}>HN: {p.hn} · {p.phone}</div>
                 </div>
@@ -22237,7 +22248,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                     { n: scheduledBackdate.filter(x => !x.checkedIn).length, l: 'รอ', c: '#FDE68A' }].map(x => (
                     <div key={x.l} style={{ background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: '8px 16px', textAlign: 'center' }}>
                       <div style={{ fontSize: 22, fontWeight: 800, color: x.c }}>{x.n}</div>
-                      <div style={{ fontSize: 10, opacity: 0.85 }}>{x.l}</div>
+                      <div style={{ fontSize: 11, opacity: 0.85 }}>{x.l}</div>
                     </div>
                   ))}
                 </div>
@@ -22280,7 +22291,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                         <span style={{ fontWeight: 700, fontSize: 13 }}>{p.prefix}{p.firstName} {p.lastName}</span>
                         <DiagBadge diagnosis={p.diagnosis} />
                         <RiskBadge level={p.riskLevel || 'Low'} />
-                        {walkIn && <span style={{ fontSize: 10, fontWeight: 700, color: '#7C3AED', background: '#F3E8FF', padding: '1px 7px', borderRadius: 12, border: '1px solid #E9D5FF' }}>🚶 Walk-in</span>}
+                        {walkIn && <span style={{ fontSize: 11, fontWeight: 700, color: '#7C3AED', background: '#F3E8FF', padding: '1px 7px', borderRadius: 12, border: '1px solid #E9D5FF' }}>🚶 Walk-in</span>}
                       </div>
                       <div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>HN: {p.hn} · {p.phone}</div>
                     </div>
@@ -22394,7 +22405,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                 <AnimatedCounter target={s.value} />
               </div>
               <div style={{ fontSize:12, fontWeight:700, color:C.text, marginTop:3 }}>{s.label}</div>
-              {s.sub && <div style={{ fontSize:10, color:C.textMuted, marginTop:1 }}>{s.sub}</div>}
+              {s.sub && <div style={{ fontSize:11, color:C.textMuted, marginTop:1 }}>{s.sub}</div>}
             </div>
           </div>
         ))}
@@ -22473,7 +22484,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                   }}>{(p.firstName || '?').charAt(0)}</div>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ fontWeight:700, fontSize:12 }}>{p.prefix}{p.firstName} {p.lastName}</div>
-                    <div style={{ fontSize:10, color:C.textMuted }}>HN: {p.hn}</div>
+                    <div style={{ fontSize:11, color:C.textMuted }}>HN: {p.hn}</div>
                   </div>
                   <DiagBadge diagnosis={p.diagnosis} />
                 </div>
@@ -22521,11 +22532,11 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                     }}>📞</div>
                     <div style={{ flex:1, minWidth:0 }}>
                       <div style={{ fontWeight:700, fontSize:12 }}>{pt ? `${pt.prefix}${pt.firstName} ${pt.lastName}` : '—'}</div>
-                      <div style={{ fontSize:10, color:C.textMuted }}>{pt?.hn}</div>
+                      <div style={{ fontSize:11, color:C.textMuted }}>{pt?.hn}</div>
                     </div>
                     <div style={{ textAlign:'right', flexShrink:0 }}>
                       <div style={{ fontSize:11, fontWeight:700, color: overdue ? C.high : '#0369A1' }}>{fmtDMY(t.scheduledDate)}</div>
-                      {overdue && <div style={{ fontSize:9, color:C.high, fontWeight:600 }}>เกินกำหนด</div>}
+                      {overdue && <div style={{ fontSize:11, color:C.high, fontWeight:600 }}>เกินกำหนด</div>}
                     </div>
                   </div>
                 );
@@ -22552,7 +22563,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
             <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
               <thead>
                 <tr>{['วันที่','ผู้ป่วย','โรค','Exacerbation','Adherence','เทคนิคยาพ่น','Risk'].map(h => (
-                  <th key={h} style={{ padding:'10px 14px', background:C.bgAlt, borderBottom:`1px solid ${C.border}`, textAlign:'left', fontSize:10, color:C.textMuted, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.06em', whiteSpace:'nowrap' }}>{h}</th>
+                  <th key={h} style={{ padding:'10px 14px', background:C.bgAlt, borderBottom:`1px solid ${C.border}`, textAlign:'left', fontSize:11, color:C.textMuted, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.06em', whiteSpace:'nowrap' }}>{h}</th>
                 ))}</tr>
               </thead>
               <tbody>
@@ -22566,12 +22577,12 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                       <td style={{ padding:'12px 14px', fontFamily:'monospace', fontSize:11, color:C.textMuted }}>{fmtDMY(v.visitDate)}</td>
                       <td style={{ padding:'12px 14px' }}>
                         <div style={{ fontWeight:700, color:C.text }}>{pt ? `${pt.prefix}${pt.firstName} ${pt.lastName}` : '—'}</div>
-                        <div style={{ fontSize:10, color:C.textMuted }}>{pt?.hn}</div>
+                        <div style={{ fontSize:11, color:C.textMuted }}>{pt?.hn}</div>
                       </td>
                       <td style={{ padding:'12px 14px' }}><DiagBadge diagnosis={pt?.diagnosis} /></td>
                       <td style={{ padding:'12px 14px', fontSize:12 }}>
                         {v.exacerbation?.countThisYear ?? 0} ครั้ง
-                        {v.exacerbation?.hospitalized && <span style={{ marginLeft:5, color:C.high, fontSize:10, fontWeight:700 }}>นอน รพ.</span>}
+                        {v.exacerbation?.hospitalized && <span style={{ marginLeft:5, color:C.high, fontSize:11, fontWeight:700 }}>นอน รพ.</span>}
                       </td>
                       <td style={{ padding:'12px 14px' }}><AdherenceBadge level={v.adherence?.level} /></td>
                       <td style={{ padding:'12px 14px' }}>
@@ -23500,7 +23511,7 @@ function App() {
             }}>{NAV.find(n=>n.id===view)?.icon || '📄'}</div>
             <div style={{ minWidth: 0, overflow: 'hidden' }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: C.primary, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{crumb}</div>
-              <div style={{ fontSize: 10, color: C.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{NAV.find(n=>n.id===view)?.sub || ''}</div>
+              <div style={{ fontSize: 11, color: C.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{NAV.find(n=>n.id===view)?.sub || ''}</div>
             </div>
           </div>
 
@@ -23525,7 +23536,7 @@ function App() {
             onMouseLeave={e => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.boxShadow='0 1px 3px rgba(15,23,42,0.06)'; }}>
               <span>🔍</span>
               <span style={{ flex: 1, textAlign: 'left' }}>ค้นหา HN / ชื่อผู้ป่วย...</span>
-              <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 5, background: C.bgAlt, color: C.textMuted, fontFamily: 'monospace', border: `1px solid ${C.border}` }}>⌘K</span>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 5, background: C.bgAlt, color: C.textMuted, fontFamily: 'monospace', border: `1px solid ${C.border}` }}>⌘K</span>
             </button>
             )}
 
@@ -23558,7 +23569,7 @@ function App() {
                   {notifCount > 0 && (
                     <span className="rx-badge-pop" style={{
                       position: 'absolute', top: -5, right: -5, minWidth: 18, height: 18, padding: '0 4px',
-                      borderRadius: 9, background: C.high, color: '#fff', fontSize: 10, fontWeight: 800,
+                      borderRadius: 9, background: C.high, color: '#fff', fontSize: 11, fontWeight: 800,
                       display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
                       border: `2px solid ${C.bg}`, boxShadow: '0 1px 4px rgba(220,38,38,0.5)',
                     }}>{notifCount > 9 ? '9+' : notifCount}</span>
@@ -23776,7 +23787,7 @@ class RxErrorBoundary extends React.Component {
               ข้อมูลของคุณปลอดภัย (บันทึกใน Cloud แล้ว) — อาจมีข้อมูลบางรายการในหน้านี้ที่ทำให้แสดงผลผิดพลาด
               ลองไปหน้าอื่นแล้วกลับมาใหม่ หรือรีโหลดหน้าเว็บถ้ายังไม่หาย
             </div>
-            <pre style={{ fontSize:10.5, color:'#94A3B8', maxWidth:'85vw', overflow:'auto', background:'#fff', padding:'6px 10px', borderRadius:8, border:'1px solid #E2E8F0' }}>
+            <pre style={{ fontSize:11, color:'#94A3B8', maxWidth:'85vw', overflow:'auto', background:'#fff', padding:'6px 10px', borderRadius:8, border:'1px solid #E2E8F0' }}>
               {String(this.state.error?.message || this.state.error || '')}
             </pre>
             <div style={{ display:'flex', gap:10 }}>
