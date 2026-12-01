@@ -5,7 +5,7 @@ const { readApp, extractBlocks } = require('./extract');
 
 const src = readApp();
 const code = extractBlocks(src, [
-  'RX_DATE_BUDDHIST', 'fmtDMY', 'COMMON_MEDICATIONS', 'INHALER_CHECKLISTS', 'DRUG_INTERACTIONS', 'RESP_DRUG_KEYWORDS', 'classifyRespiratoryMed',
+  'RX_DATE_BUDDHIST', 'fmtDMY', 'calcAgeFromDOB', 'getPatientAge', 'COMMON_MEDICATIONS', 'INHALER_CHECKLISTS', 'DRUG_INTERACTIONS', 'RESP_DRUG_KEYWORDS', 'classifyRespiratoryMed',
   'checkInteractions', 'detectDRP', 'drpEntryId', 'normalizeDrpProblem', 'groupVisitsByPatientSorted', 'verifyDRPOutcome',
   'computeDRPWorklist', 'calculateNotifications',
 ]);
@@ -81,6 +81,16 @@ function run(t) {
     t.ok('calculateNotifications: window.computeDRPWorklist ไม่มี -> ไม่ throw (ยังคืนแจ้งเตือนประเภทอื่นได้ปกติ)',
       Array.isArray(calculateNotifications({ patients: [], visits: [], telepharmacy: [] }, null)));
     global.window = savedWindow;
+  }
+
+  // regression: อายุต้องคิดจากวันเกิดเมื่อมี — p.age ที่เก็บไว้ไม่เคยอัปเดต ผู้ป่วยที่อายุครบ 65 ปีแล้ว
+  // (มีวันเกิด) แต่ age เก่ายังเป็น 64 ต้องได้แจ้งเตือนวัคซีน PCV13 ไม่ใช่เงียบ
+  {
+    const dobFor65 = new Date(); dobFor65.setFullYear(dobFor65.getFullYear() - 66);
+    const elderly = mkPatient('p9', 'COPD', { age: 64, dateOfBirth: dobFor65.toISOString().slice(0, 10), vaccinations: {} });
+    const notifs = calculateNotifications({ patients: [elderly], visits: [], telepharmacy: [], drpTracker: {} }, { name: 'x', prefix: '' });
+    t.ok('regression: stale stored age (64) but DOB says 66 -> still gets PCV13 notification',
+      notifs.some(n => /PCV13/.test(n.message || '')));
   }
 }
 
