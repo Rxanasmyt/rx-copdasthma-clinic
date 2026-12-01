@@ -7056,11 +7056,21 @@ function generateQRDataURL(text, size = 200) {
 }
 
 // ── PDF helper (open print window) ───────────────────
+// หน้าต่างพิมพ์ (about:blank) เป็น origin เดียวกับแอพและใช้ session Firebase ร่วมกัน — ข้อความผู้ป่วย/บันทึกที่ถูกต่อลง
+// HTML ของใบพิมพ์โดยไม่ escape (ชื่อ, SOAP ฯลฯ) ถ้ามี <img onerror=...> จะรันสคริปต์ในสิทธิ์ของเภสัชกรที่กดพิมพ์ได้
+// ใบพิมพ์ไม่มีสคริปต์เลย (สั่งพิมพ์จากหน้าต่างหลัก) จึงใส่ CSP ห้ามรันสคริปต์ทุกชนิดทุกจุดที่เขียนเอกสารพิมพ์
+const PRINT_CSP = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; " +
+  "font-src https://fonts.gstatic.com; img-src data: blob: https:; form-action 'none'; base-uri 'none'";
+function withPrintCsp(html) {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PRINT_CSP}">`;
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + meta) : meta + html;
+}
 function openPrintWindow(html, title) {
   const w = window.open('', '_blank', 'width=960,height=720');
   if (!w) { alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ PDF'); return; }
   w.document.write(`<!DOCTYPE html><html lang="th"><head>
-    <meta charset="UTF-8"><title>${title}</title>
+    <meta http-equiv="Content-Security-Policy" content="${PRINT_CSP}">
+    <meta charset="UTF-8"><title>${escapeHtml(title)}</title>
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
     <style>
       *{box-sizing:border-box;margin:0;padding:0;}
@@ -8742,6 +8752,22 @@ function PatientTrendChart({ visits, diagnosis }) {
 // รองรับคอลัมน์ "คำนำหน้า/ชื่อ-นามสกุล" รวมช่องเดียว (แยกด้วย window.RxOCR.splitThaiName)
 // และคอลัมน์ "วันเกิด (DOB)" รูปแบบ d/m/yyyy ค.ศ. (คำนวณอายุให้อัตโนมัติผ่าน AppStore.calcAgeFromDOB)
 // อยู่นอก PatientList (top-level) เพื่อให้ทดสอบได้ตรงจากไฟล์จริง — ดู tests/patient-import.test.js
+// แยกบรรทัด CSV แบบเก็บช่องว่างไว้ (เดิมใช้ match(/(?:"[^"]*"|[^,])+/g) ซึ่งทิ้งช่องว่างไป — แถวที่วันเกิด/เบอร์โทรว่าง
+// ทำให้ทุกคอลัมน์ถัดมาเลื่อนซ้าย โรคตกไปเป็น COPD เงียบๆ หรือแถวหายไปเลย) รองรับ "..." ที่มี comma และ "" ใน quote
+function splitCsvLine(line) {
+  const out = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (inQ) {
+      if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ',') { out.push(cur.trim()); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur.trim());
+  return out;
+}
 function parsePatientImportTable(text) {
   const lines = text.trim().split('\n').filter(l => l.trim());
   if (lines.length < 2) return { error: 'ต้องมีหัวตารางอย่างน้อย 1 แถวข้อมูล (วางจาก Excel/CSV ก็ได้ ใช้ Tab หรือ Comma คั่นได้ทั้งคู่)' };
@@ -8750,7 +8776,7 @@ function parsePatientImportTable(text) {
   const delim = lines[0].includes('\t') ? '\t' : ',';
   const splitLine = (line) => delim === '\t'
     ? line.split('\t').map(v => v.trim().replace(/^"|"$/g, ''))
-    : (line.match(/(?:"[^"]*"|[^,])+/g) || []).map(v => v.trim().replace(/^"|"$/g, ''));
+    : splitCsvLine(line);
 
   const headers = splitLine(lines[0]).map(h => h.trim().toLowerCase());
   const findHeaderIdx = (...keywords) => headers.findIndex(h => keywords.some(k => h.includes(k)));
@@ -18099,7 +18125,7 @@ ${visits.map(v => {
 
   const win = window.open('', '_blank');
   if (!win) { alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ PDF'); return; }
-  win.document.write(html);
+  win.document.write(withPrintCsp(html));
   win.document.close();
   setTimeout(() => win.print(), 300);
 };
@@ -18167,7 +18193,7 @@ ${deviceData.steps.map(s => `<li>${s}</li>`).join('')}
 
   const win = window.open('', '_blank');
   if (!win) { alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ PDF'); return; }
-  win.document.write(html);
+  win.document.write(withPrintCsp(html));
   win.document.close();
   setTimeout(() => win.print(), 300);
 };
@@ -18235,7 +18261,7 @@ ${visit?.drp?.noDRP === false ? '• พบ Drug-Related Problems ที่ต�
 
   const win = window.open('', '_blank');
   if (!win) { alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ PDF'); return; }
-  win.document.write(html);
+  win.document.write(withPrintCsp(html));
   win.document.close();
   setTimeout(() => win.print(), 300);
 };
@@ -18345,7 +18371,7 @@ ${pages.map((p, i) => pageHtml(p, i + 1, pages.length)).join('')}
 
   const win = window.open('', '_blank');
   if (!win) { alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ PDF'); return; }
-  win.document.write(html);
+  win.document.write(withPrintCsp(html));
   win.document.close();
   setTimeout(() => win.print(), 300);
 };
@@ -19793,7 +19819,7 @@ Anonymous Research Team. (${new Date().getFullYear()}). <em>Pharmacist-Led COPD 
 
   const win = window.open('', '_blank');
   if (!win) { alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ PDF'); return; }
-  win.document.write(html);
+  win.document.write(withPrintCsp(html));
   win.document.close();
   setTimeout(() => win.print(), 300);
 };
