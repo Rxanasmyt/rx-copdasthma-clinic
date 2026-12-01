@@ -2213,11 +2213,26 @@ function TechniqueBadge({ score }) {
 function Modal({ open, onClose, title, children, footer, width = 640, cardClassName = '' }) {
   const titleId = React.useId ? React.useId() : undefined;
   const cardRef = React.useRef(null);
+  const pressStartedOnBackdrop = React.useRef(false);
+  const stackToken = React.useRef({});
+  // ซ้อน Modal (เช่นกล่องยืนยันในฟอร์ม): Escape ต้องปิดเฉพาะอันบนสุด ไม่ใช่ทุกอันพร้อมกัน
+  // ลงทะเบียนในสแตกครั้งเดียวตอนเปิด (dependency เฉพาะ open) แล้วเรียก onClose ล่าสุดผ่าน ref — ถ้าผูกกับ onClose
+  // ซึ่งหลายที่เป็น arrow ใหม่ทุก render จะ unregister/register ใหม่ทุกครั้ง ลำดับสแตกสลับและ Modal แม่กลายเป็นอันบนสุด
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    const handler = (e) => { if (e.key === 'Escape') onClose(); };
-    if (open) document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+    if (!open) return undefined;
+    const stack = (window.__rxModalStack = window.__rxModalStack || []);
+    stack.push(stackToken.current);
+    const handler = (e) => {
+      if (e.key === 'Escape' && stack[stack.length - 1] === stackToken.current) onCloseRef.current();
+    };
+    document.addEventListener('keydown', handler);
+    return () => {
+      document.removeEventListener('keydown', handler);
+      const i = stack.indexOf(stackToken.current); if (i !== -1) stack.splice(i, 1);
+    };
+  }, [open]);
   useEffect(() => {
     // ย้าย focus เข้าไปในกล่อง dialog ตอนเปิด — เดิมไม่มี Modal ไหนย้าย focus เลย ทำให้
     // keyboard/screen-reader user เปิด modal แล้ว focus ยังค้างอยู่ที่ปุ่มด้านหลัง overlay
@@ -2225,7 +2240,9 @@ function Modal({ open, onClose, title, children, footer, width = 640, cardClassN
   }, [open]);
   if (!open) return null;
   return (
-    <div onClick={onClose} className="rx-modal-bg" style={{
+    <div onMouseDown={e => { pressStartedOnBackdrop.current = e.target === e.currentTarget; }}
+      onClick={e => { const ok = pressStartedOnBackdrop.current && e.target === e.currentTarget; pressStartedOnBackdrop.current = false; if (ok) onClose(); }}
+      className="rx-modal-bg" style={{
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)',
       backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)',
       zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
@@ -2916,7 +2933,7 @@ const BEERS_DRUGS = [
 ];
 
 function checkBeers(patient, medications) {
-  if (!patient || patient.age == null || patient.age < 65) return [];
+  if (!patient || (getPatientAge(patient) ?? 0) < 65) return [];
   if (!medications || medications.length === 0) return [];
   const alerts = [];
   const medNames = medications.map(m => (m.name || '').toLowerCase());
@@ -8508,7 +8525,15 @@ function PatientForm({ patient, onSave, onClose }) {
       <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: '#DC2626', textTransform: 'uppercase', letterSpacing: '0.06em' }}>⚠️ ข้อมูลความปลอดภัย</p>
       <FormField label="ประวัติแพ้ยา (Drug Allergies)" hint="เลือก NKDA หากไม่แพ้ยา หรือเลือกตัวยาที่แพ้">
         <CheckboxGroup options={AppStore.ALLERGY_OPTIONS} selected={f.allergies}
-          onChange={v => set('allergies', v)} cols={3} />
+          onChange={v => {
+            // NKDA (ไม่แพ้ยา) กับรายการยาที่แพ้ต้องไม่อยู่ด้วยกัน: ติ๊กยาเพิ่มขณะ NKDA ค้างอยู่ -> เอา NKDA ออก,
+            // ติ๊ก NKDA ขณะมียาอื่น -> ล้างยาอื่น (เดิมบันทึกเป็น ['NKDA…','Penicillin'] ป้ายแพ้ยาแสดงผิด/ตรรกะที่เช็ค NKDA ล้วนพัง)
+            const isNk = a => String(a).startsWith('NKDA');
+            const hadNk = (f.allergies || []).some(isNk);
+            let next = v;
+            if (v.some(isNk) && v.length > 1) next = hadNk ? v.filter(a => !isNk(a)) : v.filter(isNk);
+            set('allergies', next);
+          }} cols={3} />
       </FormField>
       {(f.allergies || []).length > 0 && !(f.allergies || []).every(a => a.startsWith('NKDA')) && (
         <FormField label="รายละเอียดอาการแพ้" hint="เช่น 'PCN → rash, Sulfa → SJS' หรืออาการที่เคยเกิด">
@@ -9008,7 +9033,12 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
       window.rxToast?.(`HN ${formData.hn} ซ้ำกับ ${dup.prefix}${dup.firstName} ${dup.lastName}`, 'error', 4500);
       return;
     }
-    const risk = AppStore.calculateRisk(formData, null);
+    // แก้ข้อมูลผู้ป่วย (เช่นแค่เบอร์โทร) ต้องคำนวณความเสี่ยงโดยรวม visit ล่าสุดด้วย — เดิมส่ง null ทำให้ธง
+    // exacerbation/CAT/mMRC/ACT/adherence/technique หายหมด ผู้ป่วยที่เคยเป็น High หล่นเป็น Low/Medium เงียบๆ
+    // แล้วหลุดจากแจ้งเตือน High risk และรายชื่อ Telepharmacy
+    const latestVisit = (data.visits || []).filter(v => v.patientId === editPt.id)
+      .sort((a, b) => (b.visitDate || '').localeCompare(a.visitDate || ''))[0] || null;
+    const risk = AppStore.calculateRisk(formData, latestVisit);
     const updated = data.patients.map(p => p.id === editPt.id
       ? { ...p, ...formData, isHighRisk: risk.level === 'High', riskLevel: risk.level, riskFlags: risk.flags }
       : p);
@@ -12394,7 +12424,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
             {/* ── Real-time alerts: DDI + Beers + Renal + DRP (ยาซ้ำซ้อน/ต้องการยาเพิ่ม/ADR) รวมจุดเดียว ── */}
             {f.medications.length > 0 && (() => {
               const ixAlerts = checkInteractions(f.medications, patient);
-              const beers    = patient.age >= 65 ? checkBeers(patient, f.medications) : [];
+              const beers    = (getPatientAge(patient) ?? 0) >= 65 ? checkBeers(patient, f.medications) : [];
               const renal    = getRenalCategory(patient?.eGFR);
               const renalWarn= renal && renal.sev !== 'ok';
               // เรียก detectDRP ทันทีขณะกรอกฟอร์ม (ไม่ต้องรอบันทึกแล้วไปเจอทีหลังในหัวข้อ DRP)
@@ -12790,7 +12820,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
           />
 
           {/* Beers Criteria for elderly */}
-          {patient.age >= 65 && f.medications.length > 0 && (
+          {(getPatientAge(patient) ?? 0) >= 65 && f.medications.length > 0 && (
             <BeersAlert patient={patient} medications={f.medications} />
           )}
 
@@ -13737,15 +13767,24 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
   // ── Bulk actions on selected telepharmacy records ──
   const toggleSel = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   const bulkUpdate = (mutator) => {
-    const upd = data.telepharmacy.map(t => selectedIds.includes(t.id) ? mutator(t) : t);
+    // ทำเฉพาะรายการที่ยังค้างอยู่ (Pending / No Answer) — เดิมเลือกแถว Success แล้วกด "ยกเลิกนัด"/"ไม่รับสาย"
+    // เขียนทับสถานะที่โทรสำเร็จไปแล้วได้ และเลื่อนนัด +7 วันให้แถวที่เสร็จ/ยกเลิกแล้วด้วย
+    const actionable = t => t.status === 'Pending' || t.status === 'No Answer';
+    let changed = 0;
+    const upd = data.telepharmacy.map(t => {
+      if (!selectedIds.includes(t.id) || !actionable(t)) return t;
+      changed++; return mutator(t);
+    });
+    if (changed === 0) { window.rxToast?.('ไม่มีรายการที่ทำได้ (ทำได้เฉพาะรายการ Pending / No Answer)', 'error', 4000); return; }
     onDataChange({ ...data, telepharmacy: upd });
-    window.rxToast?.(`อัปเดต ${selectedIds.length} รายการสำเร็จ`, 'success');
+    const skipped = selectedIds.length - changed;
+    window.rxToast?.(`อัปเดต ${changed} รายการสำเร็จ${skipped ? ` (ข้าม ${skipped} รายการที่เสร็จ/ยกเลิกแล้ว)` : ''}`, 'success');
     setSelectedIds([]);
   };
   const bulkMarkNoAnswer = () => bulkUpdate(t => ({ ...t, status: 'No Answer', actualDate: new Date().toISOString().slice(0,10) }));
   const bulkCancel       = () => bulkUpdate(t => ({ ...t, status: 'Cancelled' }));
   const bulkReschedule7  = () => bulkUpdate(t => {
-    const d = new Date(t.scheduledDate); d.setDate(d.getDate() + 7);
+    const d = new Date(t.scheduledDate); if (isNaN(d)) return t; d.setDate(d.getDate() + 7);
     return { ...t, scheduledDate: d.toISOString().slice(0,10) };
   });
 
@@ -13844,7 +13883,10 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
 
   // Calendar view state
   const [calView, setCalView] = trState('list'); // 'list' | 'calendar'
-  const [calMonth, setCalMonth] = trState(new Date().toISOString().slice(0, 7));
+  // คีย์เดือนต้องสร้างจากส่วนของเวลาท้องถิ่น — new Date(yr, mo, 1).toISOString() เป็น UTC ซึ่งเครื่องในไทย (UTC+7)
+  // จะได้ "เดือนก่อนหน้า" (1 ธ.ค. 00:00 +07 = 30 พ.ย. 17:00Z) ทำให้กด › ไม่ขยับ และ ‹ ถอยสองเดือน
+  const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const [calMonth, setCalMonth] = trState(monthKey(new Date()));
 
   // Build calendar grid
   const CalendarView = () => {
@@ -13862,11 +13904,11 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
       <Card style={{ marginTop: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
           <Btn size="sm" variant="ghost" onClick={() => {
-            const d = new Date(yr, mo - 2, 1); setCalMonth(d.toISOString().slice(0, 7));
+            const d = new Date(yr, mo - 2, 1); setCalMonth(monthKey(d));
           }}>‹</Btn>
           <span style={{ fontWeight: 700, fontSize: 14, color: C.primary }}>{thMonth} {yr + 543}</span>
           <Btn size="sm" variant="ghost" onClick={() => {
-            const d = new Date(yr, mo, 1); setCalMonth(d.toISOString().slice(0, 7));
+            const d = new Date(yr, mo, 1); setCalMonth(monthKey(d));
           }}>›</Btn>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
@@ -17834,14 +17876,14 @@ const calculateNotifications = (data, currentUser) => {
       });
     }
     // PCV13/PPSV23
-    if (!vacc.pcv13 && p.age >= 65) {
+    if (!vacc.pcv13 && (getPatientAge(p) ?? 0) >= 65) {
       notifications.push({
         id: `vaccine-pcv13-${p.id}`,
         type: 'vaccine-due',
         severity: 'low',
         icon: '💉',
         title: 'แนะนำวัคซีน PCV13',
-        message: `${p.hn} ${p.firstName} (อายุ ${p.age} ปี) — ยังไม่ได้ฉีด PCV13`,
+        message: `${p.hn} ${p.firstName} (อายุ ${getPatientAge(p) ?? p.age} ปี) — ยังไม่ได้ฉีด PCV13`,
         patientId: p.id,
         actionLabel: 'ดูผู้ป่วย',
         action: () => window.AppNavigate && window.AppNavigate('history', p.id),
@@ -17853,14 +17895,14 @@ const calculateNotifications = (data, currentUser) => {
     // เดิมใช้ Date.now() ลบกับ date-only string (UTC midnight เสมอ) — คลาดเคลื่อน 1 วันได้ช่วงเช้ามืดไทย
     const daysSince = (d) => { const t = d ? new Date(d).getTime() : NaN; return isNaN(t) ? null : Math.floor((new Date(new Date().toISOString().slice(0,10)).getTime() - t) / 86400000); };
     const ppsv23Days = daysSince(vacc.ppsv23);
-    if (p.age >= 65 && (!vacc.ppsv23 || ppsv23Days >= 1825)) {
+    if ((getPatientAge(p) ?? 0) >= 65 && (!vacc.ppsv23 || ppsv23Days >= 1825)) {
       notifications.push({
         id: `vaccine-ppsv23-${p.id}`,
         type: 'vaccine-due',
         severity: 'low',
         icon: '💉',
         title: 'แนะนำวัคซีน PPSV23',
-        message: `${p.hn} ${p.firstName} (อายุ ${p.age} ปี) — ${vacc.ppsv23 ? `ฉีดล่าสุด ${vacc.ppsv23} (เกิน 5 ปี)` : 'ยังไม่ได้ฉีด PPSV23'}`,
+        message: `${p.hn} ${p.firstName} (อายุ ${getPatientAge(p) ?? p.age} ปี) — ${vacc.ppsv23 ? `ฉีดล่าสุด ${vacc.ppsv23} (เกิน 5 ปี)` : 'ยังไม่ได้ฉีด PPSV23'}`,
         patientId: p.id,
         actionLabel: 'ดูผู้ป่วย',
         action: () => window.AppNavigate && window.AppNavigate('history', p.id),
@@ -21752,6 +21794,11 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
   }, [walkInQuery, pts]);
 
   const addWalkIn = (patientId) => {
+    if ((data.queueWalkIns || []).some(w => w.date === todayStr && w.patientId === patientId)) {
+      window.rxToast?.('ผู้ป่วยรายนี้อยู่ในคิววันนี้แล้ว', 'info');
+      setWalkInQuery(''); setShowWalkInSearch(false);
+      return;
+    }
     const entry = { date: todayStr, patientId, addedAt: Date.now(), addedBy: currentUser?.name || currentUser?.username || '' };
     onDataChange({ ...data, queueWalkIns: [...(data.queueWalkIns || []), entry] });
     setWalkInQuery(''); setShowWalkInSearch(false);
