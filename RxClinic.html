@@ -12127,7 +12127,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
                 {broughtRec.none ? 'ผู้ป่วยแจ้งว่าไม่ได้นำยาพ่นมาวันนี้' : `ยาพ่นที่นำมาวันนี้: ${(broughtRec.items || []).map(i => i.name).join(', ')}`}
               </div>
               <div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>
-                บันทึกโดย {broughtRec.recordedBy || '-'}{broughtRec.ts ? ` เมื่อ ${new Date(broughtRec.ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}` : ''}{broughtRec.note ? ` · ${broughtRec.note}` : ''}
+                บันทึกโดย {broughtRec.recordedBy || '-'}{broughtRec.backdated ? ' (บันทึกย้อนหลัง)' : (broughtRec.ts ? ` เมื่อ ${new Date(broughtRec.ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}` : '')}{broughtRec.note ? ` · ${broughtRec.note}` : ''}
               </div>
             </div>
           </div>
@@ -14838,6 +14838,7 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
       id, date, patientId: patient.id, hn: patient.hn || '',
       none: names.length === 0, items: names.map(name => ({ name })),
       note: note.trim(), recordedBy: userLabel, ts: Date.now(),
+      ...(date !== todayStr ? { backdated: true } : {}),
     };
     let nd = { ...data, inhalerBrought: upsertInhalerBrought(records, rec, todayStr) };
     nd = appendAudit(nd, {
@@ -14870,15 +14871,26 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
 
   return (
     <div>
-      <SectionHeader title="🧴 นำยาพ่นมาด้วย" subtitle="ลงทะเบียนยาพ่นที่ผู้ป่วยนำมาเมื่อมารับบริการ — พิมพ์ HN แล้วพิมพ์ชื่อยาพ่นที่นำมา ระบบผูกกับข้อมูลผู้ป่วยให้อัตโนมัติ"
-        action={<div style={{ width: 170 }}><DateInput value={date} onChange={onDateChange}
-          className="rx-field" style={{ padding: '8px 12px', borderRadius: 9, fontSize: 13, border: `1.5px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit' }} /></div>} />
+      <SectionHeader title="🧴 นำยาพ่นมาด้วย" subtitle="ลงทะเบียนยาพ่นที่ผู้ป่วยนำมาเมื่อมารับบริการ — พิมพ์ HN แล้วพิมพ์ชื่อยาพ่นที่นำมา ระบบผูกกับข้อมูลผู้ป่วยให้อัตโนมัติ" />
 
-      {date !== todayStr && (
-        <div style={{ padding: '8px 14px', marginBottom: 12, borderRadius: 10, background: C.mediumBg, border: `1px solid ${C.mediumBorder}`, color: C.medium, fontSize: 12.5, fontWeight: 600 }}>
-          ⚠ กำลังดู/บันทึกย้อนหลังของวันที่ {fmtDMY(date)} (ไม่ใช่วันนี้)
-        </div>
-      )}
+      {/* แถบเลือกวันที่ — กรอกย้อนหลังได้เต็มที่ (หน้างานจริงกรอกไม่ทัน): เลือกวันด้วยปุ่มลัดหรือพิมพ์ วว/ดด/ปปปป
+          วันที่ที่เลือกจะค้างไว้ตลอด บันทึกคนต่อไปได้ต่อเนื่องโดยไม่ต้องตั้งใหม่ */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', marginBottom: 14, borderRadius: 12,
+        background: date !== todayStr ? C.mediumBg : C.surface, border: `1.5px solid ${date !== todayStr ? C.mediumBorder : C.border}`,
+      }}>
+        <span style={{ fontSize: 13, fontWeight: 800, color: date !== todayStr ? C.medium : C.primary }}>
+          {date !== todayStr ? '🕘 บันทึกย้อนหลังของวันที่' : '📅 วันที่ที่มารับบริการ'}
+        </span>
+        <div style={{ width: 160 }}><DateInput value={date} onChange={onDateChange}
+          className="rx-field" style={{ padding: '8px 12px', borderRadius: 9, fontSize: 14, fontWeight: 700, border: `1.5px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit' }} /></div>
+        {[0, 1, 2, 3].map(n => {
+          const d = new Date(); d.setDate(d.getDate() - n);
+          const iso = ibLocalISO(d);
+          return <button key={n} type="button" onClick={() => onDateChange(iso)} style={chip(date === iso)}>{n === 0 ? 'วันนี้' : n === 1 ? 'เมื่อวาน' : `${n} วันก่อน`}</button>;
+        })}
+        {date !== todayStr && <span style={{ fontSize: 12, color: C.medium, fontWeight: 600 }}>รายการที่บันทึกจะติดป้าย "บันทึกย้อนหลัง"</span>}
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, alignItems: 'start' }}>
         <Card>
@@ -14989,7 +15001,7 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
                         <span style={{ fontWeight: 700, fontSize: 13.5, color: C.text }}>{p ? nameOf(p) : '(ไม่พบผู้ป่วย)'}</span>
                         <span style={{ fontSize: 12, color: C.textMuted }}> · HN {r.hn || p?.hn}</span>
                       </div>
-                      <span style={{ fontSize: 11.5, color: C.textMuted }}>{timeOf(r.ts)}{r.recordedBy ? ` · ${r.recordedBy}` : ''}</span>
+                      <span style={{ fontSize: 11.5, color: C.textMuted }}>{r.backdated ? '🕘 บันทึกย้อนหลัง ' : ''}{timeOf(r.ts)}{r.recordedBy ? ` · ${r.recordedBy}` : ''}</span>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                       {r.none
