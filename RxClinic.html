@@ -2059,6 +2059,7 @@ const AppStore = {
       telepharmacy: [...SAMPLE_TELEPHARMACY],
       clinicDayRosters: [],
       queueWalkIns: [],
+      inhalerBrought: [],
       haCompliance: { medRec: [], adr: [], referrals: [], discharge: [], rca: [] },
       _savedAt: 0,      // ข้อมูลตัวอย่าง — เก่าที่สุดเสมอ เพื่อให้ข้อมูลจริงจาก Firebase ชนะตอน merge
       _isSample: true,  // ธงบอกว่าเป็นข้อมูลตัวอย่าง ยังไม่เคยถูกผู้ใช้แก้ไข
@@ -6135,7 +6136,7 @@ function UserManager({ data, onDataChange, currentUser }) {
             // เดิมการกระทำที่ทำลายล้างที่สุดในแอปนี้ (ลบข้อมูลผู้ป่วยทั้งคลินิก) ไม่มี audit log
             // เลยแม้แต่จุดเดียว — ทั้งที่จำเป็นต่อการตรวจสอบย้อนหลังมากที่สุด บันทึกไว้ก่อนล้างจริง
             // (auditLog ไม่ได้อยู่ในรายการ field ที่ถูกล้าง จึงยังอยู่หลังการล้างเพื่อเป็นหลักฐาน)
-            const ndWipe = appendAudit({ ...freshWipe, patients: [], visits: [], telepharmacy: [], clinicDayRosters: [],
+            const ndWipe = appendAudit({ ...freshWipe, patients: [], visits: [], telepharmacy: [], clinicDayRosters: [], inhalerBrought: [],
               haCompliance: { medRec:[], adr:[], referrals:[], discharge:[], rca:[] } }, {
               user: currentUser ? `${currentUser.prefix}${currentUser.name}` : 'unknown',
               action: 'wipe-all-patient-data',
@@ -7315,6 +7316,7 @@ function ExportSection({ data, onDataChange, onForceBackup, onLoadBackupSlots })
       visits: data.visits || [],
       telepharmacy: data.telepharmacy || [],
       clinicDayRosters: data.clinicDayRosters || [],
+      inhalerBrought: data.inhalerBrought || [],
       haCompliance: data.haCompliance || {},
       // เดิม backup JSON ที่ดาวน์โหลดให้ผู้ใช้ไม่มี auditLog/drpTracker เลย (ต่างจาก cloud auto-backup
       // ที่เก็บทั้งก้อน) — ถ้าต้อง restore ขึ้น Firestore project ใหม่ (ย้ายคลินิก/กู้ภัยพิบัติ) จะเสีย
@@ -7384,6 +7386,7 @@ function ExportSection({ data, onDataChange, onForceBackup, onLoadBackupSlots })
       visits:       clean.visits,
       telepharmacy: clean.telepharmacy,
       clinicDayRosters: p.clinicDayRosters || freshData.clinicDayRosters || [],
+      inhalerBrought: p.inhalerBrought || freshData.inhalerBrought || [],
       haCompliance: p.haCompliance || freshData.haCompliance || {},
       // ไฟล์ backup รุ่นเก่า (ก่อนแก้ exportBackup) จะไม่มี auditLog/drpTracker เลย — ถ้าไม่มีในไฟล์
       // ให้คงของปัจจุบันไว้ ไม่ใช่ล้างทิ้งเป็น [] /{} เพราะจะเสียประวัติที่มีอยู่แล้วโดยไม่จำเป็น
@@ -9067,6 +9070,7 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
       // ลบข้อมูลที่อ้างถึงผู้ป่วยรายนี้ให้หมด — เดิมคิว walk-in / รายชื่อนัดประจำวัน / DRP tracker ตกค้าง
       // โดยเฉพาะ scheduledCount ของ roster (ตัวหารตัวชี้วัด KPI6) ยังนับผู้ป่วยที่ถูกลบไปแล้ว
       queueWalkIns: (data.queueWalkIns || []).filter(w => w.patientId !== id),
+      inhalerBrought: (data.inhalerBrought || []).filter(r => r.patientId !== id),
       clinicDayRosters: (data.clinicDayRosters || []).map(r => (r.patientIds || []).includes(id)
         ? { ...r, patientIds: r.patientIds.filter(x => x !== id), scheduledCount: Math.max(0, (Number(r.scheduledCount) || 0) - 1) }
         : r),
@@ -12108,6 +12112,28 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
         <AllergyBanner patient={patient} />
       </div>
 
+      {/* ยาพ่นที่ผู้ป่วยนำมาในวันที่ของ Visit นี้ (จากหน้า "นำยาพ่นมาด้วย") — ใช้ประกอบการประเมินเทคนิคยาพ่นด้านล่าง */}
+      {(() => {
+        const broughtRec = (data.inhalerBrought || []).find(r => r.patientId === patientId && r.date === (f.visitDate || ibLocalISO()));
+        if (!broughtRec) return null;
+        return (
+          <div style={{
+            background: broughtRec.none ? C.highBg : C.lowBg, border: `1px solid ${broughtRec.none ? C.highBorder : C.lowBorder}`,
+            borderRadius: 10, padding: '10px 14px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+          }}>
+            <div style={{ fontSize: 20 }}>🧴</div>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: broughtRec.none ? C.high : C.low }}>
+                {broughtRec.none ? 'ผู้ป่วยแจ้งว่าไม่ได้นำยาพ่นมาวันนี้' : `ยาพ่นที่นำมาวันนี้: ${(broughtRec.items || []).map(i => i.name).join(', ')}`}
+              </div>
+              <div style={{ fontSize: 11, color: C.textMuted, marginTop: 2 }}>
+                บันทึกโดย {broughtRec.recordedBy || '-'}{broughtRec.ts ? ` เมื่อ ${new Date(broughtRec.ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}` : ''}{broughtRec.note ? ` · ${broughtRec.note}` : ''}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Pre-fill banner */}
       {!isEditing && lastVisit && prefillState !== 'used' && prefillState !== 'declined' && (
         <div style={{
@@ -14704,7 +14730,294 @@ function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackup
   );
 }
 
-Object.assign(window, { RiskScreeningView, TelepharmacyView, ReportsView, MedicationSearchCard, AdvancedPatientQueryCard, DataCompletenessCard, DRPTrackerView, saveDRPEntryWithAudit, createReferralWithAudit, updateReferralWithAudit, verifyReferralOutcome });
+// ── นำยาพ่นมาด้วย (Inhaler Check-in) ───────────────────────────────────────────────
+// ลงทะเบียนยาพ่นที่ผู้ป่วยนำมาวันที่มารับบริการ: พิมพ์ HN -> พิมพ์/เลือกยาพ่นที่นำมา -> บันทึก ผูกกับผู้ป่วยในระบบ
+// เก็บเป็น data.inhalerBrought[] (1 รายการต่อผู้ป่วยต่อวัน id = `${date}_${patientId}`) ใช้ได้ทุกบทบาท (งานคัดกรอง
+// ก่อนพบเภสัชกร) ลิงก์ไปประวัติผู้ป่วย/ฟอร์มบันทึกการบริบาล และแสดงแบนเนอร์ในฟอร์มบันทึกการบริบาลของวันนั้น
+function ibLocalISO(d) {
+  const x = d || new Date();
+  return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+}
+function inhalerBroughtId(date, patientId) { return `${date}_${patientId}`; }
+// เพิ่ม/แทนที่รายการของวันนั้น แล้วตัดรายการเก่าเกิน keepDays วันทิ้ง (เอกสารหลักของ Firestore มีเพดาน ~900KB จึงไม่เก็บสะสมตลอดไป
+// — ข้อมูลที่ต้องเก็บถาวรอยู่ใน visit.inhalerTechnique[].deviceBrought อยู่แล้ว)
+function upsertInhalerBrought(records, rec, todayISO, keepDays = 120) {
+  const t = new Date(todayISO + 'T00:00:00');
+  t.setDate(t.getDate() - keepDays);
+  const cutoff = ibLocalISO(t);
+  return [...(records || []).filter(r => r.id !== rec.id && (r.date || '') >= cutoff), rec];
+}
+function ibIsInhalerName(name) {
+  if (!name) return false;
+  if ((AppStore.COMMON_MEDICATIONS || []).some(m => m.name === name && m.defaultDevice)) return true;
+  return /MDI|DPI|inhal|haler|respimat|ellipta|turbu|accu|diskus|breezhaler|nebul|spacer|พ่น/i.test(name);
+}
+
+function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
+  const todayStr = ibLocalISO();
+  const [date, setDate] = React.useState(todayStr);
+  const [query, setQuery] = React.useState('');
+  const [patientId, setPatientId] = React.useState(null);
+  const [items, setItems] = React.useState([]);
+  const [none, setNone] = React.useState(false);
+  const [note, setNote] = React.useState('');
+  const [typed, setTyped] = React.useState('');
+  const [delRec, setDelRec] = React.useState(null);
+  const hnRef = React.useRef(null);
+
+  const patients = data.patients || [];
+  const records = data.inhalerBrought || [];
+  const patientById = React.useMemo(() => new Map(patients.map(p => [p.id, p])), [patients]);
+  const patient = patientId ? patientById.get(patientId) : null;
+  const userLabel = currentUser ? (`${currentUser.prefix || ''}${currentUser.name || currentUser.username || ''}`.trim() || 'unknown') : 'unknown';
+  const canVisit = AppStore.canEditClinical(currentUser);
+  const nameOf = (p) => p ? `${p.prefix || ''}${p.firstName || ''} ${p.lastName || ''}`.trim() : '';
+
+  const q = query.trim().toLowerCase();
+  const matches = React.useMemo(() => {
+    if (!q || patient) return [];
+    const exact = patients.filter(p => (p.hn || '').trim().toLowerCase() === q);
+    if (exact.length) return exact;
+    return patients.filter(p => (p.hn || '').toLowerCase().includes(q)
+      || `${p.firstName || ''} ${p.lastName || ''}`.toLowerCase().includes(q)).slice(0, 6);
+  }, [q, patients, patient]);
+
+  const lastVisit = React.useMemo(() => !patient ? null
+    : (data.visits || []).filter(v => v.patientId === patient.id)
+        .sort((a, b) => (b.visitDate || '').localeCompare(a.visitDate || ''))[0] || null, [data.visits, patient]);
+  const knownInhalers = React.useMemo(() => {
+    const names = (lastVisit?.medications || []).map(m => m.name).filter(ibIsInhalerName);
+    return Array.from(new Set(names));
+  }, [lastVisit]);
+  const prevBrought = React.useMemo(() => !patient ? null
+    : records.filter(r => r.patientId === patient.id && r.date < date).sort((a, b) => b.date.localeCompare(a.date))[0] || null, [records, patient, date]);
+  const suggestions = React.useMemo(() => Array.from(new Set([
+    ...knownInhalers,
+    ...(AppStore.COMMON_MEDICATIONS || []).filter(m => m.defaultDevice).map(m => m.name),
+  ])), [knownInhalers]);
+
+  const loadForm = (p, forDate) => {
+    const ex = records.find(r => r.id === inhalerBroughtId(forDate, p.id));
+    setPatientId(p.id); setQuery(''); setTyped('');
+    setItems(ex ? (ex.items || []).map(i => i.name) : []);
+    setNone(ex ? !!ex.none : false);
+    setNote(ex ? (ex.note || '') : '');
+  };
+  const resetForm = () => {
+    setPatientId(null); setQuery(''); setTyped(''); setItems([]); setNone(false); setNote('');
+    setTimeout(() => hnRef.current && hnRef.current.focus(), 50);
+  };
+  const onDateChange = (v) => { if (!v) return; setDate(v); if (patient) loadForm(patient, v); };
+
+  const addItem = (raw) => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    setItems(prev => prev.some(i => i.toLowerCase() === name.toLowerCase()) ? prev : [...prev, name]);
+    setNone(false); setTyped('');
+  };
+  const toggleKnown = (name) => {
+    setItems(prev => prev.includes(name) ? prev.filter(i => i !== name) : [...prev, name]);
+    setNone(false);
+  };
+
+  const onHnKey = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (matches.length >= 1) loadForm(matches[0], date);
+    else if (q) window.rxToast?.(`ไม่พบ HN / ชื่อ "${query.trim()}" ในทะเบียนผู้ป่วย`, 'error', 3500);
+  };
+
+  const canSave = !!patient && (items.length > 0 || none);
+  const save = () => {
+    if (!canSave) return;
+    const id = inhalerBroughtId(date, patient.id);
+    const existed = records.some(r => r.id === id);
+    const pending = typed.trim();
+    const names = pending && !items.some(i => i.toLowerCase() === pending.toLowerCase()) ? [...items, pending] : items;
+    const rec = {
+      id, date, patientId: patient.id, hn: patient.hn || '',
+      none: names.length === 0, items: names.map(name => ({ name })),
+      note: note.trim(), recordedBy: userLabel, ts: Date.now(),
+    };
+    let nd = { ...data, inhalerBrought: upsertInhalerBrought(records, rec, todayStr) };
+    nd = appendAudit(nd, {
+      user: userLabel, action: existed ? 'inhaler-brought-update' : 'inhaler-brought-create', patientId: patient.id,
+      summary: `${existed ? 'แก้ไข' : 'บันทึก'}ยาพ่นที่นำมา ${fmtDMY(date)} ของ ${nameOf(patient)} · HN ${patient.hn || '-'}: ${rec.none ? 'ไม่ได้นำยาพ่นมา' : names.join(', ')}`,
+    });
+    onDataChange(nd);
+    window.rxToast?.(`✓ บันทึกยาพ่นที่นำมา — ${nameOf(patient)} (${rec.none ? 'ไม่ได้นำมา' : names.length + ' รายการ'})`, 'success');
+    resetForm();
+  };
+  const confirmDelete = () => {
+    const r = delRec; setDelRec(null);
+    if (!r) return;
+    const p = patientById.get(r.patientId);
+    let nd = { ...data, inhalerBrought: records.filter(x => x.id !== r.id) };
+    nd = appendAudit(nd, { user: userLabel, action: 'inhaler-brought-delete', patientId: r.patientId,
+      summary: `ลบรายการยาพ่นที่นำมา ${fmtDMY(r.date)} ของ ${nameOf(p) || 'HN ' + r.hn}` });
+    onDataChange(nd);
+    if (patientId === r.patientId && date === r.date) resetForm();
+  };
+
+  const dayRecs = records.filter(r => r.date === date).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const noneCount = dayRecs.filter(r => r.none).length;
+  const timeOf = (ts) => ts ? new Date(ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '';
+  const chip = (active) => ({
+    padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+    border: `1.5px solid ${active ? C.primaryLight : C.border}`, background: active ? C.primaryBg : C.surface,
+    color: active ? C.primary : C.textMuted,
+  });
+
+  return (
+    <div>
+      <SectionHeader title="🧴 นำยาพ่นมาด้วย" subtitle="ลงทะเบียนยาพ่นที่ผู้ป่วยนำมาเมื่อมารับบริการ — พิมพ์ HN แล้วพิมพ์ชื่อยาพ่นที่นำมา ระบบผูกกับข้อมูลผู้ป่วยให้อัตโนมัติ"
+        action={<div style={{ width: 170 }}><DateInput value={date} onChange={onDateChange}
+          className="rx-field" style={{ padding: '8px 12px', borderRadius: 9, fontSize: 13, border: `1.5px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit' }} /></div>} />
+
+      {date !== todayStr && (
+        <div style={{ padding: '8px 14px', marginBottom: 12, borderRadius: 10, background: C.mediumBg, border: `1px solid ${C.mediumBorder}`, color: C.medium, fontSize: 12.5, fontWeight: 600 }}>
+          ⚠ กำลังดู/บันทึกย้อนหลังของวันที่ {fmtDMY(date)} (ไม่ใช่วันนี้)
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, alignItems: 'start' }}>
+        <Card>
+          <div style={{ fontSize: 13, fontWeight: 800, color: C.primary, marginBottom: 10 }}>1. พิมพ์ HN ผู้ป่วย</div>
+          <input ref={hnRef} className="rx-field" autoFocus value={query} disabled={!!patient}
+            onChange={e => setQuery(e.target.value)} onKeyDown={onHnKey} inputMode="text" autoComplete="off"
+            placeholder="พิมพ์ HN หรือชื่อ แล้วกด Enter"
+            style={{ width: '100%', padding: '11px 14px', borderRadius: 10, fontSize: 16, fontWeight: 700, border: `1.5px solid ${C.border}`, background: patient ? C.bgAlt : C.surface, color: C.text, fontFamily: 'inherit', boxSizing: 'border-box' }} />
+          {!patient && q && matches.length === 0 && (
+            <div style={{ marginTop: 8, fontSize: 12.5, color: C.high }}>ไม่พบ HN / ชื่อนี้ในทะเบียนผู้ป่วย</div>
+          )}
+          {!patient && matches.length > 0 && (
+            <div style={{ marginTop: 8, border: `1px solid ${C.border}`, borderRadius: 10, overflow: 'hidden' }}>
+              {matches.map(p => (
+                <div key={p.id} onClick={() => loadForm(p, date)} role="button" tabIndex={0}
+                  onKeyDown={e => { if (e.key === 'Enter') loadForm(p, date); }}
+                  style={{ padding: '9px 14px', cursor: 'pointer', fontSize: 13.5, borderBottom: `1px solid ${C.border}`, background: C.surface }}>
+                  <b>{nameOf(p)}</b> <span style={{ color: C.textMuted, fontSize: 12 }}>· HN {p.hn} · {p.diagnosis}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {patient && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ padding: '12px 14px', borderRadius: 12, background: C.primaryBg, border: `1px solid ${C.primaryBorder}` }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{nameOf(patient)}</div>
+                    <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>
+                      HN {patient.hn} · อายุ {getPatientAge(patient) ?? '-'} ปี{patient.allergies && patient.allergies.length ? ` · แพ้ยา: ${patient.allergies.join(', ')}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <DiagBadge diagnosis={patient.diagnosis} />
+                    <RiskBadge level={patient.riskLevel || 'Low'} />
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, color: C.textMuted, marginTop: 8 }}>
+                  Visit ล่าสุด: {lastVisit ? fmtDMY(lastVisit.visitDate) : 'ยังไม่เคยมี Visit'}
+                  {prevBrought && <> · ครั้งก่อนนำมา ({fmtDMY(prevBrought.date)}): {prevBrought.none ? 'ไม่ได้นำมา' : (prevBrought.items || []).map(i => i.name).join(', ')}</>}
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                  <Btn size="sm" variant="ghost" onClick={() => navigate('history', patient.id)}>📅 ดูประวัติ</Btn>
+                  {canVisit && <Btn size="sm" variant="ghost" onClick={() => navigate('visit-form', patient.id, date !== todayStr ? date : null)}>📋 บันทึกการบริบาล</Btn>}
+                  <Btn size="sm" variant="ghost" onClick={resetForm}>✕ เปลี่ยนผู้ป่วย</Btn>
+                </div>
+              </div>
+
+              <div style={{ fontSize: 13, fontWeight: 800, color: C.primary, margin: '16px 0 8px' }}>2. ยาพ่นที่นำมา</div>
+              {knownInhalers.length > 0 && (
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 11.5, color: C.textMuted, marginBottom: 6 }}>ยาพ่นของผู้ป่วย (จาก Visit ล่าสุด) — แตะเพื่อเลือกที่นำมา</div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {knownInhalers.map(n => <button key={n} type="button" onClick={() => toggleKnown(n)} style={chip(items.includes(n))}>{items.includes(n) ? '✓ ' : ''}{n}</button>)}
+                  </div>
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input className="rx-field" list="ib-suggest" value={typed} onChange={e => setTyped(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addItem(typed); } }}
+                  placeholder="พิมพ์ชื่อยาพ่น แล้วกด Enter เพื่อเพิ่ม" autoComplete="off"
+                  style={{ flex: 1, padding: '10px 14px', borderRadius: 10, fontSize: 14, border: `1.5px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit', minWidth: 0 }} />
+                <Btn variant="accent" onClick={() => addItem(typed)} disabled={!typed.trim()}>+ เพิ่ม</Btn>
+              </div>
+              <datalist id="ib-suggest">{suggestions.map(n => <option key={n} value={n} />)}</datalist>
+
+              {items.length > 0 && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                  {items.map(n => (
+                    <span key={n} style={{ ...chip(true), cursor: 'default', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      🧴 {n}
+                      <button type="button" aria-label={`เอา ${n} ออก`} onClick={() => setItems(prev => prev.filter(i => i !== n))}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.textMuted, fontSize: 13, padding: 0, lineHeight: 1 }}>✕</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13, color: C.text, cursor: 'pointer' }}>
+                <input type="checkbox" checked={none && items.length === 0} disabled={items.length > 0}
+                  onChange={e => setNone(e.target.checked)} />
+                ผู้ป่วยไม่ได้นำยาพ่นมา
+              </label>
+              <input className="rx-field" value={note} onChange={e => setNote(e.target.value)} placeholder="หมายเหตุ (ถ้ามี) เช่น ยาหมด / ลืมที่บ้าน / ใช้ spacer"
+                style={{ width: '100%', marginTop: 10, padding: '9px 14px', borderRadius: 10, fontSize: 13, border: `1.5px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit', boxSizing: 'border-box' }} />
+              <div style={{ marginTop: 14 }}>
+                <Btn variant="primary" onClick={save} disabled={!(canSave || typed.trim())}>💾 บันทึก</Btn>
+              </div>
+            </div>
+          )}
+        </Card>
+
+        <Card padding={0}>
+          <div style={{ padding: '14px 20px', borderBottom: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, fontWeight: 800, color: C.primary }}>รายการวันที่ {fmtDMY(date)}</span>
+            <span style={{ fontSize: 12, color: C.textMuted }}>{dayRecs.length} ราย{noneCount ? ` · ไม่ได้นำยามา ${noneCount}` : ''}</span>
+          </div>
+          {dayRecs.length === 0 ? (
+            <EmptyState icon="🧴" title="ยังไม่มีรายการ" subtitle="พิมพ์ HN ทางซ้ายเพื่อเริ่มบันทึกยาพ่นที่ผู้ป่วยนำมา" />
+          ) : (
+            <div>
+              {dayRecs.map(r => {
+                const p = patientById.get(r.patientId);
+                return (
+                  <div key={r.id} style={{ padding: '12px 20px', borderBottom: `1px solid ${C.border}` }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                      <div>
+                        <span style={{ fontWeight: 700, fontSize: 13.5, color: C.text }}>{p ? nameOf(p) : '(ไม่พบผู้ป่วย)'}</span>
+                        <span style={{ fontSize: 12, color: C.textMuted }}> · HN {r.hn || p?.hn}</span>
+                      </div>
+                      <span style={{ fontSize: 11.5, color: C.textMuted }}>{timeOf(r.ts)}{r.recordedBy ? ` · ${r.recordedBy}` : ''}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                      {r.none
+                        ? <span style={{ ...chip(false), cursor: 'default', color: C.high, borderColor: C.highBorder, background: C.highBg }}>ไม่ได้นำยาพ่นมา</span>
+                        : (r.items || []).map(i => <span key={i.name} style={{ ...chip(true), cursor: 'default' }}>🧴 {i.name}</span>)}
+                    </div>
+                    {r.note && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 5 }}>📝 {r.note}</div>}
+                    <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                      {p && <Btn size="sm" variant="ghost" onClick={() => navigate('history', p.id)}>📅 ประวัติ</Btn>}
+                      {p && canVisit && <Btn size="sm" variant="ghost" onClick={() => navigate('visit-form', p.id, date !== todayStr ? date : null)}>📋 บันทึกการบริบาล</Btn>}
+                      {p && <Btn size="sm" variant="ghost" onClick={() => loadForm(p, r.date)}>✏️ แก้ไข</Btn>}
+                      <Btn size="sm" variant="ghost" onClick={() => setDelRec(r)}>🗑 ลบ</Btn>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <ConfirmModal open={!!delRec} onClose={() => setDelRec(null)} onConfirm={confirmDelete} danger
+        title="ลบรายการยาพ่นที่นำมา" message={delRec ? `ลบรายการของ ${nameOf(patientById.get(delRec.patientId)) || 'HN ' + delRec.hn} วันที่ ${fmtDMY(delRec.date)}?` : ''} />
+    </div>
+  );
+}
+
+Object.assign(window, { InhalerBroughtView, upsertInhalerBrought, RiskScreeningView, TelepharmacyView, ReportsView, MedicationSearchCard, AdvancedPatientQueryCard, DataCompletenessCard, DRPTrackerView, saveDRPEntryWithAudit, createReferralWithAudit, updateReferralWithAudit, verifyReferralOutcome });
 </script>
 <script type="text/babel">
 // QuickSearch.jsx — Cmd/Ctrl+K Quick Patient Lookup
@@ -21067,6 +21380,7 @@ const { useState, useEffect, useCallback, useRef, useMemo } = React;
 const NAV = [
   { id: 'dashboard',    icon: '📊', label: 'Dashboard',          sub: 'ภาพรวมคลินิก' },
   { id: 'patients',     icon: '👥', label: 'ทะเบียนผู้ป่วย',     sub: 'Patient List' },
+  { id: 'inhaler',      icon: '🧴', label: 'นำยาพ่นมาด้วย',      sub: 'ลงทะเบียนยาพ่นวันนี้' },
   { id: 'risk',         icon: '🔴', label: 'คัดกรองความเสี่ยง',  sub: 'Risk Screening' },
   { id: 'drpTracker',   icon: '🧪', label: 'DRP Tracker',         sub: 'ติดตามปัญหาการใช้ยา' },
   { id: 'telepharmacy', icon: '📞', label: 'Telepharmacy',        sub: 'ติดตามทางโทรศัพท์' },
@@ -22629,7 +22943,7 @@ async function assembleDataFromCollections(db) {
   // เพิ่ม meta/main (auditLog + clinicCode) — เดิมโหมด collections ไม่เคยอ่าน/เขียน 2 ฟิลด์นี้
   // เลย ทำให้ audit trail (บันทึกว่าใครแก้อะไรเมื่อไหร่ ใช้เพื่อ HA compliance) หายไปทุกครั้งที่
   // reload และ export 43-แฟ้ม/HDC ได้ HOSPCODE ว่างเปล่าเสมอในโหมดนี้
-  const [patientsSnap, telepharmacySnap, usersSnap, rostersSnap, queueSnap, haSnap, metaSnap] = await Promise.all([
+  const [patientsSnap, telepharmacySnap, usersSnap, rostersSnap, queueSnap, haSnap, metaSnap, inhalerSnap] = await Promise.all([
     db.collection('patients').get(),
     db.collection('telepharmacy').get(),
     db.collection('users').get(),
@@ -22637,6 +22951,7 @@ async function assembleDataFromCollections(db) {
     db.collection('queueWalkIns').get(),
     db.collection('haCompliance').doc('main').get(),
     db.collection('meta').doc('main').get(),
+    db.collection('inhalerBrought').get(),
   ]);
   const patients = patientsSnap.docs.map(d => d.data());
   const visits = [];
@@ -22651,6 +22966,7 @@ async function assembleDataFromCollections(db) {
     users: usersSnap.docs.map(d => d.data()),
     clinicDayRosters: rostersSnap.docs.map(d => d.data()),
     queueWalkIns: queueSnap.docs.map(d => d.data()),
+    inhalerBrought: inhalerSnap.docs.map(d => d.data()),
     haCompliance: haSnap.exists ? haSnap.data() : { medRec: [], adr: [], referrals: [], discharge: [], rca: [] },
     auditLog: meta.auditLog || [],
     clinicCode: meta.clinicCode || '',
@@ -22690,6 +23006,7 @@ function buildCollectionWriteOps(db, prevData, nextData) {
   addCollectionDiff('users', 'users', userDocId);
   addCollectionDiff('clinicDayRosters', 'clinicDayRosters', r => r.date);
   addCollectionDiff('queueWalkIns', 'queueWalkIns', queueWalkInDocId);
+  addCollectionDiff('inhalerBrought', 'inhalerBrought');
 
   // visits: เทียบรวมทุกคนไข้ก่อน แล้วเขียนแยกไปที่ subcollection ของแต่ละคน (patientId ระบุ path)
   const { changed: visitChanged, removedIds: visitRemovedIds } = diffArrayById(prevData?.visits, nextData?.visits);
@@ -23435,6 +23752,8 @@ function App() {
               prefillVisitDate={prefillVisitDate}
               onSave={handleDataChange} navigate={navigate} currentUser={currentUser} />
           : <PatientList data={data} onDataChange={handleDataChange} navigate={navigate} currentUser={currentUser} />;
+      case 'inhaler':
+        return <InhalerBroughtView data={data} onDataChange={handleDataChange} navigate={navigate} currentUser={currentUser} />;
       case 'risk':
         return <RiskScreeningView data={data} navigate={navigate} />;
       case 'drpTracker':
@@ -23469,7 +23788,7 @@ function App() {
   // ── High-risk overdue computation (>30 days no visit) ──
   // ── Breadcrumb ────────────────────────────────────
   const crumbMap = {
-    dashboard: 'Dashboard', patients: 'ทะเบียนผู้ป่วย', risk: 'คัดกรองความเสี่ยง',
+    dashboard: 'Dashboard', patients: 'ทะเบียนผู้ป่วย', inhaler: 'นำยาพ่นมาด้วย', risk: 'คัดกรองความเสี่ยง',
     telepharmacy: 'Telepharmacy', history: 'ประวัติการเยี่ยม',
     reports: 'รายงาน & Export', analytics: 'Analytics', ha: 'HA Compliance',
     research: 'Research Export',
@@ -23660,6 +23979,7 @@ function App() {
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, marginBottom: 4 }}>
                 {[
                   { icon: '👥', label: 'ทะเบียนผู้ป่วย', delay: '0.02s', run: () => navigate('patients') },
+                  { icon: '🧴', label: 'นำยาพ่นมาด้วย', delay: '0.04s', run: () => navigate('inhaler') },
                   { icon: '🔍', label: 'ค้นหา / คำสั่ง (Ctrl+K)', delay: '0.06s', run: () => setSearchOpen(true) },
                   { icon: '📞', label: 'นัด Telepharmacy', delay: '0.10s', run: () => navigate('telepharmacy') },
                   { icon: '📊', label: 'Analytics', delay: '0.14s', run: () => navigate('analytics') },
