@@ -8009,6 +8009,14 @@ function buildLineFollowup(patient, visit, clinicName) {
   ].filter(l => l !== '').join('\n');
 }
 
+// เปิด LINE พร้อมข้อความที่เตรียมไว้ (LINE URL scheme — เลือกผู้รับ/กลุ่มในแอพ LINE แล้วกดส่งเอง) ใช้แทน LINE Notify
+// ที่ LINE ยุติบริการไปแล้วเมื่อ เม.ย. 2568 และไม่ต้องใช้ token/เซิร์ฟเวอร์ — ข้อความถูกคัดลอกไว้ด้วยเผื่อเปิด LINE ไม่ได้
+function openLineMessage(text) {
+  if (!text) return;
+  try { navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {}); } catch { /* ไม่เป็นไร */ }
+  const w = window.open('https://line.me/R/msg/text/?' + encodeURIComponent(text), '_blank', 'noopener');
+  window.rxToast?.(w ? 'เปิด LINE แล้ว — เลือกผู้รับแล้วกดส่ง (ข้อความถูกคัดลอกไว้ด้วย)' : 'เปิด LINE ไม่ได้ — คัดลอกข้อความแล้ว วางในแชทได้เลย', w ? 'success' : 'info');
+}
 async function copyLineMessage(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -8022,7 +8030,7 @@ Object.assign(window, {
   downloadCSV, exportPatients, exportVisits, exportTelepharmacy,
   printPatientReport, printMonthlyReport, openPrintWindow, ExportSection,
   printPatientTakeHome, printVisitSOAP, printDRPReport, printQuarterlyReport,
-  buildLineAppointment, buildLineFollowup, copyLineMessage, printPatientQRCard,
+  buildLineAppointment, buildLineFollowup, copyLineMessage, openLineMessage, printPatientQRCard,
 });
 </script>
 <script type="text/babel">
@@ -10044,6 +10052,11 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
           {visits[0] && (
             <Btn size="sm" variant="ghost" onClick={() => window.copyLineMessage?.(window.buildLineFollowup(patient, visits[0], data.clinicCode))}>
               💬 LINE สรุป
+            </Btn>
+          )}
+          {visits[0] && (
+            <Btn size="sm" variant="ghost" title="เปิด LINE พร้อมข้อความสรุป เลือกผู้รับแล้วกดส่ง" onClick={() => window.openLineMessage?.(window.buildLineFollowup(patient, visits[0], data.clinicCode))}>
+              📤 ส่ง LINE
             </Btn>
           )}
           <Btn size="sm" variant="ghost" onClick={() => window.printPatientQRCard?.(patient)}>
@@ -13906,6 +13919,10 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
           {r.status === 'Pending' && (
             <Btn size="sm" variant="ghost" title="คัดลอกข้อความนัด LINE"
               onClick={() => window.copyLineMessage?.(window.buildLineAppointment(getPatient(r.patientId), r, data.clinicCode))}>💬</Btn>
+          )}
+          {r.status === 'Pending' && (
+            <Btn size="sm" variant="ghost" title="เปิด LINE พร้อมข้อความนัด เลือกผู้รับแล้วกดส่ง"
+              onClick={() => window.openLineMessage?.(window.buildLineAppointment(getPatient(r.patientId), r, data.clinicCode))}>📤</Btn>
           )}
           {canEdit && r.status === 'Pending' && (
             <Btn size="sm" variant="primary" onClick={() => { setSelectedId(r.id); setRecordOpen(true); }}>บันทึกผล</Btn>
