@@ -2243,7 +2243,8 @@ function Modal({ open, onClose, title, children, footer, width = 640, cardClassN
   useEffect(() => {
     // ย้าย focus เข้าไปในกล่อง dialog ตอนเปิด — เดิมไม่มี Modal ไหนย้าย focus เลย ทำให้
     // keyboard/screen-reader user เปิด modal แล้ว focus ยังค้างอยู่ที่ปุ่มด้านหลัง overlay
-    if (open && cardRef.current) cardRef.current.focus();
+    // ไม่ดึง focus ทับถ้ามีช่องข้างในที่ autoFocus ไปแล้ว (เดิมโฟกัสถูกแย่งไปที่กล่องเสมอ ทำให้ autoFocus ในทุก Modal ใช้ไม่ได้)
+    if (open && cardRef.current && !cardRef.current.contains(document.activeElement)) cardRef.current.focus();
   }, [open]);
   if (!open) return null;
   return (
@@ -2520,9 +2521,13 @@ function FormField({ label, required, children, error, hint }) {
       )}
       {children}
       {hint && <p style={{ margin: '4px 0 0', fontSize: 11, color: C.textMuted }}>{hint}</p>}
-      {error && <p style={{ margin: '4px 0 0', fontSize: 11, color: C.high }}>{error}</p>}
+      {error && <p data-rx-error="1" style={{ margin: '4px 0 0', fontSize: 11, color: C.high }}>{error}</p>}
     </div>
   );
+}
+// เลื่อนไปยังช่องที่ผิดช่องแรกหลังกดบันทึก (ปุ่มบันทึกอยู่นอกพื้นที่เลื่อน ผู้ใช้มักไม่เห็นข้อความแดงที่อยู่ด้านบน/ล่าง)
+function scrollToFirstError() {
+  setTimeout(() => { const el = document.querySelector('[data-rx-error]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
 }
 
 // ── Input ─────────────────────────────────────────────
@@ -2577,7 +2582,7 @@ function DateRaw({ onChange, type, ...rest }) {
   return <DateInput {...rest} onChange={v => onChange({ target: { value: v } })} />;
 }
 
-function Input({ value, onChange, placeholder, type = 'text', style: extra, disabled, onPaste, inputMode, onKeyDown }) {
+function Input({ value, onChange, placeholder, type = 'text', style: extra, disabled, onPaste, inputMode, onKeyDown, autoFocus }) {
   if (type === 'date') {
     return <DateInput value={value} onChange={onChange} disabled={disabled} className="rx-field" style={{
       padding: '9px 13px', borderRadius: 9, fontSize: 13, border: `1.5px solid ${C.border}`, background: disabled ? C.bgAlt : C.surface,
@@ -2595,7 +2600,7 @@ function Input({ value, onChange, placeholder, type = 'text', style: extra, disa
   const resolvedInputMode = inputMode || (type === 'number' ? 'decimal' : undefined);
   return (
     <input type={type} value={value || ''} onChange={e => onChange(e.target.value)} onPaste={onPaste} onWheel={onWheelBlur}
-      onKeyDown={onKeyDown}
+      onKeyDown={onKeyDown} autoFocus={autoFocus}
       placeholder={placeholder} disabled={disabled} className="rx-field" inputMode={resolvedInputMode}
       style={{
         width: '100%', padding: '9px 13px', borderRadius: 9, fontSize: 13,
@@ -8377,6 +8382,7 @@ function PatientForm({ patient, onSave, onClose }) {
       e.nationalId = 'เลขบัตรประชาชนไม่ถูกต้อง (ต้องเป็นตัวเลข 13 หลักและผ่าน checksum)';
     }
     setErr(e);
+    if (Object.keys(e).length) scrollToFirstError();
     return Object.keys(e).length === 0;
   };
 
@@ -8431,7 +8437,7 @@ function PatientForm({ patient, onSave, onClose }) {
       <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>ข้อมูลพื้นฐาน (* บังคับกรอก)</p>
       <div style={row2}>
         <FormField label="HN" required error={err.hn} hint={ocrHint('hn')}>
-          <Input value={f.hn} onChange={v => set('hn', v)} placeholder="ตัวเลข 4-10 หลัก" inputMode="numeric" error={err.hn} />
+          <Input value={f.hn} onChange={v => set('hn', v)} placeholder="ตัวเลข 4-10 หลัก" inputMode="numeric" autoFocus={!patient} error={err.hn} />
         </FormField>
         <FormField label="เบอร์โทรศัพท์" required error={err.phone} hint={ocrHint('phone')}>
           <Input value={f.phone} onChange={v => set('phone', v)} placeholder="0XX-XXX-XXXX" inputMode="tel" />
@@ -10909,9 +10915,9 @@ function DRPSection({ drp, onChange, visit, patient }) {
 // ── Med Row ───────────────────────────────────────────
 // ── Drug Searchable Combobox ──────────────────────────
 // พิมพ์ค้นหาได้ จัดกลุ่มยาพ่น/ยากิน แสดง badge category
-function DrugSearchBox({ value, onChange }) {
+function DrugSearchBox({ value, onChange, autoOpen, onSelected }) {
   const [query, setQuery] = vfState('');
-  const [open, setOpen]   = vfState(false);
+  const [open, setOpen]   = vfState(!!autoOpen);
   const [activeIdx, setActiveIdx] = vfState(-1);
   const [hoverInfo, setHoverInfo] = vfState(null); // drug name being hovered
   const inputRef    = vfRef(null);
@@ -10937,7 +10943,7 @@ function DrugSearchBox({ value, onChange }) {
     return () => document.removeEventListener('mousedown', fn);
   }, []);
 
-  const selectDrug = (name) => { onChange(name); setQuery(''); setOpen(false); setActiveIdx(-1); };
+  const selectDrug = (name) => { onChange(name); setQuery(''); setOpen(false); setActiveIdx(-1); if (name && onSelected) onSelected(name); };
 
   const onKey = (e) => {
     if (!open) { if (e.key === 'ArrowDown' || e.key === 'Enter') { setOpen(true); } return; }
@@ -10976,7 +10982,9 @@ function DrugSearchBox({ value, onChange }) {
         border: `1.5px solid ${boxBorder}`, borderRadius: 9, background: C.surface,
         cursor: 'text', minHeight: 38, transition: 'border-color 0.15s, box-shadow 0.15s',
         boxShadow: open ? '0 0 0 3px rgba(59,130,246,0.12)' : 'none',
-      }} onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 0); }}>
+      }} onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 0); }}
+        tabIndex={open ? -1 : 0} role="button" aria-label="เลือก/ค้นหายา"
+        onKeyDown={e => { if (!open && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) { e.preventDefault(); setOpen(true); } }}>
         {open ? (
           <input ref={inputRef} value={query}
             onChange={e => { setQuery(e.target.value); setActiveIdx(-1); }}
@@ -11068,7 +11076,8 @@ function DrugSearchBox({ value, onChange }) {
   );
 }
 
-function MedRow({ med, index, onChange, onRemove, changeStatus, interactions, isLast, onAddRow, onDuplicate }) {
+function MedRow({ med, index, onChange, onRemove, changeStatus, interactions, isLast, onAddRow, onDuplicate, autoOpen }) {
+  const doseWrapRef = vfRef(null);
   // เดิมต้องคลิกปุ่ม "+ เพิ่มยา" ด้วยเมาส์เท่านั้นทุกครั้งที่กรอกยาตัวต่อไป — ผู้ป่วยหลายรายมียา
   // 3-5 ตัว ต้องสลับมือจากคีย์บอร์ดไปเมาส์ซ้ำๆ เพิ่ม Enter บนช่อง dose ของแถวสุดท้ายให้เพิ่มแถวใหม่ได้เลย
   const onDoseKeyDown = (isLast && onAddRow) ? (e => { if (e.key === 'Enter') { e.preventDefault(); onAddRow(); } }) : undefined;
@@ -11104,14 +11113,17 @@ function MedRow({ med, index, onChange, onRemove, changeStatus, interactions, is
           {!changeStatus && !hasMajor && myDDI.length > 0 && <span style={{ fontSize: 12 }}>⚠️</span>}
           {!changeStatus && !myDDI.length && <span style={{ width: 4 }} />}
         </div>
-        <DrugSearchBox value={med.name} onChange={v => {
+        <DrugSearchBox value={med.name} autoOpen={autoOpen}
+          onSelected={() => setTimeout(() => { const el = doseWrapRef.current && doseWrapRef.current.querySelector('input'); if (el) { el.focus(); el.select && el.select(); } }, 30)}
+          onChange={v => {
           const g = window.DRUG_DOSE_GUIDE?.[v];
           onChange(index, { ...med, name: v, dose: g ? g.dose : med.dose });
         }} />
+        <div ref={doseWrapRef} style={{ width: 140, flexShrink: 0 }}>
         <Input value={med.dose} onChange={v => onChange(index, { ...med, dose: v })}
           onKeyDown={onDoseKeyDown}
-          placeholder={guide ? guide.dose : 'Dose/วิธีใช้'}
-          style={{ width: 140, flexShrink: 0 }} />
+          placeholder={guide ? guide.dose : 'Dose/วิธีใช้'} />
+        </div>
         <Select value={med.adherence} placeholder="Adh."
           options={[
             { value: 'Good', label: '✅ ดี' },
@@ -11823,7 +11835,9 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
   }));
   const a = f.assessments || { cat: {}, mmrc: {}, act: {} };
 
-  const addMed = () => setF(prev => ({ ...prev, medications: [...prev.medications, { id: AppStore.generateId(), name: '', dose: '', adherence: '' }] }));
+  const [lastAddedMedId, setLastAddedMedId] = vfState(null);
+  // แถวยาที่เพิ่งเพิ่ม (กด + เพิ่มยา หรือ Enter ที่ช่อง Dose) เปิดช่องค้นหายาและวางเคอร์เซอร์ให้ทันที ไม่ต้องคลิกเมาส์
+  const addMed = () => { const id = AppStore.generateId(); setLastAddedMedId(id); setF(prev => ({ ...prev, medications: [...prev.medications, { id, name: '', dose: '', adherence: '' }] })); };
   const updateMed = (i, val) => setF(prev => ({ ...prev, medications: prev.medications.map((m, idx) => idx === i ? val : m) }));
   const removeMed = (i) => setF(prev => ({ ...prev, medications: prev.medications.filter((_, idx) => idx !== i) }));
   // คนไข้บางรายใช้ยาพ่นหลายตัวที่มี dose/adherence คล้ายกัน เดิมต้องพิมพ์ซ้ำทุกแถว — เพิ่มปุ่มคัดลอกแถว
@@ -12473,7 +12487,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
                   const status = !med.name ? undefined :
                     lastMedNames.includes(med.name) ? 'same' : 'new';
                   return (
-                    <MedRow key={med.id || i} med={med} index={i}
+                    <MedRow key={med.id || i} med={med} index={i} autoOpen={!!med.id && med.id === lastAddedMedId}
                       onChange={updateMed} onRemove={removeMed}
                       changeStatus={lastVisit ? status : undefined}
                       interactions={ddiResults}
@@ -22534,7 +22548,8 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
                 <Btn size="sm" variant="ghost" onClick={() => setShowWalkInSearch(true)}>🚶 + เพิ่มผู้ป่วย Walk-in เข้าคิววันนี้</Btn>
               ) : (
                 <div style={{ position:'relative' }}>
-                  <Input placeholder="ค้นหาชื่อหรือ HN ผู้ป่วย…" value={walkInQuery} onChange={v => setWalkInQuery(v)} />
+                  <Input placeholder="ค้นหาชื่อหรือ HN ผู้ป่วย… (Enter = เพิ่ม เมื่อเหลือคนเดียว)" value={walkInQuery} onChange={v => setWalkInQuery(v)}
+                  onKeyDown={e => { if (e.key === 'Enter' && walkInMatches.length === 1) { e.preventDefault(); addWalkIn(walkInMatches[0].id); } }} />
                   {walkInQuery.trim() && (
                     <div style={{ position:'absolute', zIndex:20, top:'100%', left:0, right:0, marginTop:4, background:C.surface, border:`1px solid ${C.border}`, borderRadius:10, boxShadow:'0 8px 24px rgba(0,0,0,0.12)', maxHeight:220, overflowY:'auto' }}>
                       {walkInMatches.length === 0 ? (
@@ -22562,7 +22577,8 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
             <Btn size="sm" variant="ghost" onClick={() => setShowWalkInSearch(true)}>🚶 + เพิ่มผู้ป่วย Walk-in เข้าคิววันนี้</Btn>
           ) : (
             <div style={{ position:'relative', maxWidth:360 }}>
-              <Input placeholder="ค้นหาชื่อหรือ HN ผู้ป่วย…" value={walkInQuery} onChange={v => setWalkInQuery(v)} />
+              <Input placeholder="ค้นหาชื่อหรือ HN ผู้ป่วย… (Enter = เพิ่ม เมื่อเหลือคนเดียว)" value={walkInQuery} onChange={v => setWalkInQuery(v)}
+                  onKeyDown={e => { if (e.key === 'Enter' && walkInMatches.length === 1) { e.preventDefault(); addWalkIn(walkInMatches[0].id); } }} />
               {walkInQuery.trim() && (
                 <div style={{ position:'absolute', zIndex:20, top:'100%', left:0, right:0, marginTop:4, background:C.surface, border:`1px solid ${C.border}`, borderRadius:10, boxShadow:'0 8px 24px rgba(0,0,0,0.12)', maxHeight:220, overflowY:'auto' }}>
                   {walkInMatches.length === 0 ? (
