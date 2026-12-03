@@ -30,6 +30,7 @@
     --c-border:#E2E8F0; --c-borderLight:#F8FAFC;
     --c-surface:#FFFFFF; --c-bg:#F1F5F9; --c-bgAlt:#F8FAFC;
     --c-primaryBg:#EFF6FF; --c-accentBg:#ECFEFF; --c-primaryBorder:#BFDBFE; --c-accentBorder:#A5F3FC;
+    --c-glass: rgba(241,245,249,0.85); --c-glassAlt: rgba(248,250,252,0.92);
   }
   [data-theme="dark"] {
     --c-high:#F87171; --c-highBg:#3B1A1A; --c-highBorder:#7F2D2D;
@@ -41,6 +42,7 @@
     --c-border:#2A3650; --c-borderLight:#1B2436;
     --c-surface:#16202F; --c-bg:#0B1220; --c-bgAlt:#1B2436;
     --c-primaryBg:#15243D; --c-accentBg:#0E2A33; --c-primaryBorder:#2A4A6E; --c-accentBorder:#1A4752;
+    --c-glass: rgba(11,18,32,0.85); --c-glassAlt: rgba(27,36,54,0.92);
   }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   html, body, #root { height: 100%; }
@@ -54,6 +56,10 @@
   button:focus-visible, a:focus-visible, summary:focus-visible, [role="button"]:focus-visible, [tabindex]:not([tabindex="-1"]):focus-visible {
     outline: 2px solid var(--c-primaryLight); outline-offset: 2px;
   }
+
+  /* placeholder อ่านออกทั้งสองธีม (ค่าเริ่มต้นของเบราว์เซอร์ ~2.3-3:1 บนพื้นขาว) / ตัวเลขในตารางเรียงหลักตรงกัน */
+  ::placeholder { color: var(--c-textMuted); opacity: 0.75; }
+  td, th, .rx-num { font-variant-numeric: tabular-nums; }
 
   /* Scrollbar */
   ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -260,8 +266,8 @@
   @media (max-width: 900px) {
     .rx-stat-grid { grid-template-columns: repeat(2,1fr) !important; }
     /* stack multi-column card grids → single column (tables excluded: they start with 'auto') */
-    #main-scroll [style*="grid-template-columns: repeat"],
-    #main-scroll [style*="grid-template-columns:repeat"],
+    #main-scroll [style*="grid-template-columns: repeat"]:not([style*="repeat(7"]),
+    #main-scroll [style*="grid-template-columns:repeat"]:not([style*="repeat(7"]),
     #main-scroll [style*="grid-template-columns: 1fr 1fr"],
     #main-scroll [style*="grid-template-columns:1fr 1fr"],
     #main-scroll [style*="grid-template-columns: 1fr 330px"],
@@ -350,7 +356,7 @@
   /* ── Skeleton loader ── */
   @keyframes rxSkelShimmer { from { background-position: -400px 0; } to { background-position: 400px 0; } }
   .rx-skeleton {
-    background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+    background: linear-gradient(90deg, var(--c-border) 25%, var(--c-bgAlt) 50%, var(--c-border) 75%);
     background-size: 400px 100%;
     animation: rxSkelShimmer 1.4s ease infinite;
     border-radius: 6px;
@@ -3927,7 +3933,7 @@ function InteractionAlerts({ medications, patient, compact }) {
     return (
       <div style={{
         display: 'flex', alignItems: 'center', gap: 6,
-        padding: '4px 10px', borderRadius: 6, background: '#FEF2F2',
+        padding: '4px 10px', borderRadius: 6, background: C.highBg,
         color: C.high, fontSize: 11, fontWeight: 600, border: `1px solid ${C.highBorder}`,
       }}>⚠ พบ Drug Interaction ({alerts.length})</div>
     );
@@ -4046,7 +4052,7 @@ function RenalAlert({ patient, medications, compact }) {
           {renalRisks.map((r, i) => (
             <div key={i} style={{
               padding: '7px 10px', borderRadius: 6, marginBottom: 4,
-              background: '#FEF2F2', borderLeft: `3px solid ${C.high}`, fontSize: 11,
+              background: C.highBg, borderLeft: `3px solid ${C.high}`, fontSize: 11,
             }}>
               <strong style={{ color: C.high }}>{r.drug}: </strong>{r.action}
             </div>
@@ -6701,7 +6707,12 @@ Object.assign(window, {
 
 // ── CSV download (UTF-8 BOM for Thai Excel) ───────────
 function downloadCSV(filename, headers, rows) {
-  const escape = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  // กัน CSV/formula injection: ข้อความที่ขึ้นต้นด้วย = + @ (หรือ - ที่ไม่ใช่ตัวเลข) หรือ tab/CR ใส่ ' นำหน้า Excel จะไม่คำนวณเป็นสูตร
+  const escape = (v) => {
+    let t = String(v ?? '');
+    if (typeof v === 'string' && /^([=+@\t\r]|-(?![\d.]))/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
   const csv = [headers.map(escape).join(','), ...rows.map(r => r.map(escape).join(','))].join('\n');
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
   const url  = URL.createObjectURL(blob);
@@ -8009,6 +8020,14 @@ function buildLineFollowup(patient, visit, clinicName) {
   ].filter(l => l !== '').join('\n');
 }
 
+// เปิด LINE พร้อมข้อความที่เตรียมไว้ (LINE URL scheme — เลือกผู้รับ/กลุ่มในแอพ LINE แล้วกดส่งเอง) ใช้แทน LINE Notify
+// ที่ LINE ยุติบริการไปแล้วเมื่อ เม.ย. 2568 และไม่ต้องใช้ token/เซิร์ฟเวอร์ — ข้อความถูกคัดลอกไว้ด้วยเผื่อเปิด LINE ไม่ได้
+function openLineMessage(text) {
+  if (!text) return;
+  try { navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {}); } catch { /* ไม่เป็นไร */ }
+  const w = window.open('https://line.me/R/msg/text/?' + encodeURIComponent(text), '_blank', 'noopener');
+  window.rxToast?.(w ? 'เปิด LINE แล้ว — เลือกผู้รับแล้วกดส่ง (ข้อความถูกคัดลอกไว้ด้วย)' : 'เปิด LINE ไม่ได้ — คัดลอกข้อความแล้ว วางในแชทได้เลย', w ? 'success' : 'info');
+}
 async function copyLineMessage(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -8022,7 +8041,7 @@ Object.assign(window, {
   downloadCSV, exportPatients, exportVisits, exportTelepharmacy,
   printPatientReport, printMonthlyReport, openPrintWindow, ExportSection,
   printPatientTakeHome, printVisitSOAP, printDRPReport, printQuarterlyReport,
-  buildLineAppointment, buildLineFollowup, copyLineMessage, printPatientQRCard,
+  buildLineAppointment, buildLineFollowup, copyLineMessage, openLineMessage, printPatientQRCard,
 });
 </script>
 <script type="text/babel">
@@ -8412,10 +8431,10 @@ function PatientForm({ patient, onSave, onClose }) {
       <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em' }}>ข้อมูลพื้นฐาน (* บังคับกรอก)</p>
       <div style={row2}>
         <FormField label="HN" required error={err.hn} hint={ocrHint('hn')}>
-          <Input value={f.hn} onChange={v => set('hn', v)} placeholder="67-XXXXXX" error={err.hn} />
+          <Input value={f.hn} onChange={v => set('hn', v)} placeholder="ตัวเลข 4-10 หลัก" inputMode="numeric" error={err.hn} />
         </FormField>
         <FormField label="เบอร์โทรศัพท์" required error={err.phone} hint={ocrHint('phone')}>
-          <Input value={f.phone} onChange={v => set('phone', v)} placeholder="0XX-XXX-XXXX" />
+          <Input value={f.phone} onChange={v => set('phone', v)} placeholder="0XX-XXX-XXXX" inputMode="tel" />
         </FormField>
       </div>
       {/* คำนำหน้า + ชื่อ + นามสกุล รวมอยู่ในแถวเดียวกัน */}
@@ -10046,6 +10065,11 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
               💬 LINE สรุป
             </Btn>
           )}
+          {visits[0] && (
+            <Btn size="sm" variant="ghost" title="เปิด LINE พร้อมข้อความสรุป เลือกผู้รับแล้วกดส่ง" onClick={() => window.openLineMessage?.(window.buildLineFollowup(patient, visits[0], data.clinicCode))}>
+              📤 ส่ง LINE
+            </Btn>
+          )}
           <Btn size="sm" variant="ghost" onClick={() => window.printPatientQRCard?.(patient)}>
             🏷️ บัตร QR
           </Btn>
@@ -10242,7 +10266,7 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
                     </div>
                   )}
                   {v.soap?.p && (
-                    <div style={{ marginTop: 6, background: '#F0FDF4', borderRadius: 7, padding: '10px 14px', fontSize: 13, color: C.text, borderLeft: `3px solid ${C.low}`, whiteSpace: 'pre-wrap' }}>
+                    <div style={{ marginTop: 6, background: C.lowBg, borderRadius: 7, padding: '10px 14px', fontSize: 13, color: C.text, borderLeft: `3px solid ${C.low}`, whiteSpace: 'pre-wrap' }}>
                       <strong style={{ color: C.low }}>P:</strong> {v.soap.p}
                     </div>
                   )}
@@ -10699,7 +10723,7 @@ function InhalerChecklistCard({ entry, index, onChange, onRemove }) {
         <button onClick={() => onRemove(index)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.textMuted, fontSize: 16, padding: '0 4px' }}>✕</button>
       </div>
       {entry.device && (
-        <div style={{ padding: '8px 14px', borderTop: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: '#FFFBEB' }}>
+        <div style={{ padding: '8px 14px', borderTop: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: C.mediumBg }}>
           <span style={{ fontSize: 11.5, fontWeight: 700, color: C.textMuted }}>นำอุปกรณ์เดิมมาด้วยวันนี้หรือไม่?</span>
           {[{ v: true, l: '✓ นำมา' }, { v: false, l: '✕ ไม่ได้นำมา' }].map(opt => (
             <button key={String(opt.v)} onClick={() => onChange(index, { ...entry, deviceBrought: opt.v })}
@@ -11192,6 +11216,12 @@ function AdherenceSection({ adherence, onChange }) {
   const scoreColor = level === 'Good' ? C.low : level === 'Fair' ? C.medium : C.high;
   return (
     <div>
+      {!adherence?.assessed && (
+        <button type="button" onClick={() => onChange({ answers: [false, false, false, false], score: 0, level: 'Good', assessed: true })}
+          style={{ marginBottom: 10, padding: '8px 14px', borderRadius: 999, border: `1.5px solid ${C.lowBorder}`, background: C.lowBg, color: C.low, fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>
+          ✓ ไม่มีปัญหาเรื่องการใช้ยา (ตอบ "ไม่ใช่" ทั้ง 4 ข้อ)
+        </button>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}>
         {ADHERENCE_QUESTIONS.map((q, i) => (
           <label key={i} style={{
@@ -11865,7 +11895,8 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
         detail: 'ระบุไว้ว่าพบ DRP แต่ยังไม่ได้ติ๊กประเภท DRP ใด',
       });
     }
-    if (!f.adherence || f.adherence.answers.every(a => a === false) && f.adherence.score === 0) {
+    // เตือนเฉพาะเมื่อ "ยังไม่ได้ประเมิน" จริง — ตอบ "ไม่ใช่" ทั้ง 4 ข้อ (ร่วมมือดีที่สุด) ไม่ต้องติ๊กอะไรเลย เดิมโดนเตือนทุกครั้งที่บันทึก
+    if (!f.adherence || !f.adherence.assessed) {
       // Only warn if there's no other indication
       const hasMeds = f.medications.length > 0;
       if (hasMeds) {
@@ -12088,7 +12119,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
       {/* Sticky patient context bar */}
       <div style={{
         position: 'sticky', top: 0, zIndex: 50, marginBottom: 14,
-        background: 'rgba(248,250,252,0.92)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
+        background: 'var(--c-glassAlt)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
         borderBottom: `1px solid ${C.border}`, borderRadius: '0 0 12px 12px',
         padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
         boxShadow: '0 2px 12px rgba(15,23,42,0.06)',
@@ -12102,9 +12133,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
         </div>
         <DiagBadge diagnosis={patient.diagnosis} />
         <RiskBadge level={f.riskLevel} />
-        <span style={{ padding: '4px 10px', borderRadius: 20, background: C.bg, fontSize: 11, color: C.textMuted, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-          ⌘S บันทึก
-        </span>
+        <Btn size="sm" variant="primary" disabled={saving} onClick={() => handleSave(false)} title="บันทึก (Ctrl/⌘ + S)">💾 บันทึก</Btn>
       </div>
 
       {/* Allergy banner */}
@@ -12668,6 +12697,17 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
             <div style={row2}>
               <FormField label="วันนัดครั้งถัดไป (Next Visit)">
                 <Input type="date" value={f.nextVisit} onChange={v => set('nextVisit', v)} />
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                  {[{ l: '+2 สัปดาห์', d: 14 }, { l: '+1 เดือน', m: 1 }, { l: '+3 เดือน', m: 3 }, { l: '+6 เดือน', m: 6 }].map(o => {
+                    const base = new Date((f.visitDate || ibLocalISO()) + 'T00:00:00');
+                    if (o.d) base.setDate(base.getDate() + o.d); else base.setMonth(base.getMonth() + o.m);
+                    const iso = ibLocalISO(base);
+                    return <button key={o.l} type="button" onClick={() => set('nextVisit', iso)}
+                      style={{ padding: '4px 11px', borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                        border: `1.5px solid ${f.nextVisit === iso ? C.primaryLight : C.border}`, background: f.nextVisit === iso ? C.primaryBg : C.surface,
+                        color: f.nextVisit === iso ? C.primary : C.textMuted }}>{o.l}</button>;
+                  })}
+                </div>
               </FormField>
             </div>
             <FormField label="บันทึกเพิ่มเติมของเภสัชกร (Auto Telepharmacy Note)">
@@ -13287,7 +13327,7 @@ function DRPTrackerRow({ entry, onSave, navigate, users, canEdit = true, current
             </div>
           )}
           {entry.status === 'resolved' && !entry.outcome?.checked && (
-            <div style={{ padding: '8px 12px', borderRadius: 8, fontSize: 11.5, color: C.textMuted, background: '#F3F4F6', border: '1px solid #E5E7EB' }}>
+            <div style={{ padding: '8px 12px', borderRadius: 8, fontSize: 11.5, color: C.textMuted, background: C.bgAlt, border: '1px solid #E5E7EB' }}>
               🔁 ปิดวงจร: ยังไม่มี visit ถัดไปหลัง {fmtDMY(entry.visitDate)} ให้ตรวจสอบว่าดีขึ้นจริงหรือไม่ — ระบบจะเช็คให้อัตโนมัติเมื่อผู้ป่วยมา visit ครั้งหน้า
             </div>
           )}
@@ -13906,6 +13946,10 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
           {r.status === 'Pending' && (
             <Btn size="sm" variant="ghost" title="คัดลอกข้อความนัด LINE"
               onClick={() => window.copyLineMessage?.(window.buildLineAppointment(getPatient(r.patientId), r, data.clinicCode))}>💬</Btn>
+          )}
+          {r.status === 'Pending' && (
+            <Btn size="sm" variant="ghost" title="เปิด LINE พร้อมข้อความนัด เลือกผู้รับแล้วกดส่ง"
+              onClick={() => window.openLineMessage?.(window.buildLineAppointment(getPatient(r.patientId), r, data.clinicCode))}>📤</Btn>
           )}
           {canEdit && r.status === 'Pending' && (
             <Btn size="sm" variant="primary" onClick={() => { setSelectedId(r.id); setRecordOpen(true); }}>บันทึกผล</Btn>
@@ -14764,6 +14808,7 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
   const [typed, setTyped] = React.useState('');
   const [delRec, setDelRec] = React.useState(null);
   const hnRef = React.useRef(null);
+  const typedRef = React.useRef(null);
 
   const patients = data.patients || [];
   const records = data.inhalerBrought || [];
@@ -14776,7 +14821,8 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
   const q = query.trim().toLowerCase();
   const matches = React.useMemo(() => {
     if (!q || patient) return [];
-    const exact = patients.filter(p => (p.hn || '').trim().toLowerCase() === q);
+    const stripZ = (v) => String(v).trim().toLowerCase().replace(/^0+(?=\d)/, '');   // 0123 กับ 123 ถือเป็น HN เดียวกัน (Excel ตัดศูนย์นำหน้า)
+    const exact = patients.filter(p => stripZ(p.hn || '') === stripZ(q));
     if (exact.length) return exact;
     return patients.filter(p => (p.hn || '').toLowerCase().includes(q)
       || `${p.firstName || ''} ${p.lastName || ''}`.toLowerCase().includes(q)).slice(0, 6);
@@ -14799,6 +14845,7 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
   const loadForm = (p, forDate) => {
     const ex = records.find(r => r.id === inhalerBroughtId(forDate, p.id));
     setPatientId(p.id); setQuery(''); setTyped('');
+    setTimeout(() => typedRef.current && typedRef.current.focus(), 60);
     setItems(ex ? (ex.items || []).map(i => i.name) : []);
     setNone(ex ? !!ex.none : false);
     setNote(ex ? (ex.note || '') : '');
@@ -14823,11 +14870,14 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
   const onHnKey = (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    if (matches.length >= 1) loadForm(matches[0], date);
+    // โหลดผู้ป่วยเฉพาะเมื่อเหลือคนเดียวชัดเจน — เดิมกด Enter แล้วหยิบคนแรกของรายการค้นหาแบบกว้าง (พิมพ์ "12" ได้คนแรกที่มี 12)
+    // อาจบันทึกยาพ่นให้ผู้ป่วยผิดคน ถ้ามีหลายคนให้เลือกจากรายการเอง
+    if (matches.length === 1) loadForm(matches[0], date);
+    else if (matches.length > 1) window.rxToast?.('พบหลายรายการ — แตะเลือกผู้ป่วยจากรายการ', 'info', 3000);
     else if (q) window.rxToast?.(`ไม่พบ HN / ชื่อ "${query.trim()}" ในทะเบียนผู้ป่วย`, 'error', 3500);
   };
 
-  const canSave = !!patient && (items.length > 0 || none);
+  const canSave = !!patient && (items.length > 0 || none || !!typed.trim());
   const save = () => {
     if (!canSave) return;
     const id = inhalerBroughtId(date, patient.id);
@@ -14950,8 +15000,8 @@ function InhalerBroughtView({ data, onDataChange, navigate, currentUser }) {
                 </div>
               )}
               <div style={{ display: 'flex', gap: 8 }}>
-                <input className="rx-field" list="ib-suggest" value={typed} onChange={e => setTyped(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addItem(typed); } }}
+                <input ref={typedRef} className="rx-field" list="ib-suggest" value={typed} onChange={e => setTyped(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (typed.trim()) addItem(typed); else if (canSave) save(); } }}
                   placeholder="พิมพ์ชื่อยาพ่น แล้วกด Enter เพื่อเพิ่ม" autoComplete="off"
                   style={{ flex: 1, padding: '10px 14px', borderRadius: 10, fontSize: 14, border: `1.5px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: 'inherit', minWidth: 0 }} />
                 <Btn variant="accent" onClick={() => addItem(typed)} disabled={!typed.trim()}>+ เพิ่ม</Btn>
@@ -16709,7 +16759,7 @@ const ActionCenterCard = ({ patients, dateRange, navigate }) => {
             <div style={{ fontSize: 12.5, color: C.textMuted, textAlign: 'center', padding: 14 }}>ซ่อนครบทุกรายการแล้ว (ชั่วคราวจนกว่าจะรีเฟรชหน้า)</div>
           ) : visible.map((p, i) => (
             <div key={p.id} style={{
-              border: '1px solid #FECACA', borderRadius: 10, padding: '10px 14px', background: '#FEF2F2',
+              border: '1px solid #FECACA', borderRadius: 10, padding: '10px 14px', background: C.highBg,
               animation: 'rxRiseSm 0.3s ease', animationDelay: `${i * 30}ms`, animationFillMode: 'both',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -19573,7 +19623,7 @@ const CameraInhalerScanner = ({ onDetected }) => {
         <Btn variant="primary" onClick={startScan}>📷 เปิดกล้องสแกน</Btn>
       )}
 
-      <div style={{ marginTop: 12, padding: '10px 12px', background: '#FEF3C7', borderRadius: 7, fontSize: 11 }}>
+      <div style={{ marginTop: 12, padding: '10px 12px', background: C.mediumBg, borderRadius: 7, fontSize: 11 }}>
         ⚠️ <strong>Note:</strong> ฟีเจอร์นี้ต้องใช้ ML model (เช่น MobileNet + Custom classifier) เพื่อ detect pMDI, Turbuhaler, Diskus ฯลฯ
       </div>
     </Card>
@@ -19897,7 +19947,7 @@ const QuizMode = () => {
         })}
       </div>
       {userAnswer != null && (
-        <div style={{ padding: '12px 16px', background: '#F0FDF4', borderRadius: 8, marginBottom: 12, borderLeft: `4px solid ${C.low}` }}>
+        <div style={{ padding: '12px 16px', background: C.lowBg, borderRadius: 8, marginBottom: 12, borderLeft: `4px solid ${C.low}` }}>
           <strong style={{ color: C.low }}>คำอธิบาย:</strong> {q.explanation}
         </div>
       )}
@@ -20184,7 +20234,7 @@ Date: ${new Date().toLocaleDateString('en-GB', { year: 'numeric', month: 'long',
 <tbody>
 <tr><td>Mean Adherence Score (SD)</td><td>${stats.meanAdherence} (${stats.sdAdherence})</td></tr>
 <tr><td>Exacerbation Rate, per patient-year</td><td>${stats.exacerbationRate}</td></tr>
-<tr><td>Mean Inhaler Technique Score</td><td>${stats.meanTechniqueScore}/10</td></tr>
+<tr><td>Mean Inhaler Technique Score</td><td>${stats.meanTechniqueScore}/2 <span style="color:#64748B">(Poor=0, Acceptable=1, Good=2)</span></td></tr>
 <tr><td>DRP Prevalence</td><td>${stats.drpPrevalence}</td></tr>
 </tbody>
 </table>
@@ -20290,7 +20340,7 @@ const ResearchExportDashboard = ({ data }) => {
         </div>
       </Card>
 
-      <div style={{ padding: '12px 16px', background: '#FEF3C7', borderRadius: 8, border: `1px solid #F59E0B` }}>
+      <div style={{ padding: '12px 16px', background: C.mediumBg, borderRadius: 8, border: `1px solid #F59E0B` }}>
         <strong>⚠️ Ethics Note:</strong> ข้อมูลที่ Export ออกไปถูก de-identify แล้ว แต่ยังต้องผ่านการอนุมัติจาก IRB ก่อนใช้ในงานวิจัย
       </div>
     </div>
@@ -21919,7 +21969,7 @@ function ImportHOSxPQueueModal({ open, onClose, data, onDataChange, todayStr, ta
   const unmatchedRows = matched.filter(x => !x.patient);
 
   const confirmImport = () => {
-    const matchedIds = matchedRows.map(x => x.patient.id);
+    const matchedIds = Array.from(new Set(matchedRows.map(x => x.patient.id)));
     // เติมเข้าคิว walk-in ของวันที่เลือก (กันซ้ำกับที่มีอยู่แล้ว)
     const existingWalkInIds = new Set((data.queueWalkIns || []).filter(w => w.date === dateToUse).map(w => w.patientId));
     const newWalkIns = matchedIds
@@ -23659,7 +23709,7 @@ function App() {
   useEffect(() => {
     if (!currentUser) return;
     const handler = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) {
         e.preventDefault(); setSearchOpen(true);
       }
       if (e.key === '?' && !e.ctrlKey && !e.metaKey && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
@@ -23820,7 +23870,7 @@ function App() {
         {/* Top bar */}
         <div style={{
           position: 'sticky', top: 0, zIndex: 100,
-          background: 'rgba(241,245,249,0.85)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)',
+          background: 'var(--c-glass)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)',
           borderBottom: `1px solid ${C.border}`, padding: isMobile ? '0 14px' : '0 28px',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 54, gap: 8,
         }}>
