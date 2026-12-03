@@ -111,7 +111,12 @@ function doPost(e) {
       return jsonOut({ ok: false, error: `ไม่รู้จักหมวดหมู่ "${collection}" — ต้องเป็นหนึ่งใน: ${Object.keys(COLLECTIONS).join(', ')}` });
     }
     const rows = Array.isArray(payload.rows) ? payload.rows : [];
-    const written = writeRows(collection, rows);
+    // ล็อกทั้งสคริปต์ระหว่างเขียน — ถ้าสองเครื่องซิงค์พร้อมกัน (บันทึกเสร็จ + bulk sync) ทั้งคู่อ่านรายการ ID ก่อนต่อท้าย
+    // จะเพิ่ม ID เดียวกันซ้ำสองแถว หรือเขียนทับกัน
+    const lock = LockService.getScriptLock();
+    lock.waitLock(25000);
+    let written;
+    try { written = writeRows(collection, rows); } finally { lock.releaseLock(); }
     return jsonOut({ ok: true, collection, written });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err && err.message || err) });
@@ -139,6 +144,11 @@ function writeRows(collection, rows) {
   if (badRow) {
     throw new Error(`จำนวนคอลัมน์ไม่ตรงกับ HEADERS ของ "${collection}" (ควรมี ${expectedLen} ค่า แต่ได้รับ ${badRow.length} ค่า) — ตรวจสอบว่า builder ฝั่งแอพกับ HEADERS ใน Code.gs ตรงกันหรือไม่`);
   }
+
+  // ข้อความที่ขึ้นต้นด้วย = + @ จะถูก Sheets ตีเป็นสูตร (เช่นบันทึก/ชื่อที่ผู้ใช้พิมพ์) — ใส่ ' นำหน้าให้เป็นข้อความ
+  rows = rows.map(function (r) {
+    return r.map(function (v) { return (typeof v === 'string' && /^[=+@]/.test(v)) ? "'" + v : v; });
+  });
 
   const sheet = getOrCreateSheet(collection);
   if (meta.appendOnly) {
@@ -174,6 +184,17 @@ function writeRows(collection, rows) {
 // ไม่จัดสไตล์หนักๆ ที่นี่ (กันการ sync ทีละแถวบ่อยๆ ช้าลงจากการจัดรูปแบบซ้ำทุกครั้ง) ส่วนการจัดสวยงาม
 // เต็มรูปแบบ (สี/ความกว้างคอลัมน์/conditional format) ทำแยกใน styleSheet ซึ่งเรียกจาก setupDashboard
 // เท่านั้น (รันเป็นครั้งคราว ไม่ใช่ทุกครั้งที่มีข้อมูลเข้า)
+// คอลัมน์ที่ต้องเป็น "ข้อความล้วน" — HN/เลขบัตรประชาชน/เบอร์โทร ถ้าไม่ตั้งไว้ setValues จะแปลง '0012345' เป็นเลข 12345
+// (ศูนย์นำหน้าหาย), เลขบัตร 13 หลักเป็น 1.23E+12 และ searchPatients ค้น HN ที่มีศูนย์นำหน้าไม่เจอ (เลขคอลัมน์นับจาก 1)
+const TEXT_COLUMNS = {
+  patients: [2, 3, 14], visits: [3], telepharmacy: [2], drp: [2],
+  referrals: [2], adr: [2], medrec: [2], discharge: [2], rca: [2],
+};
+function applyTextFormat(sheet, collection) {
+  (TEXT_COLUMNS[collection] || []).forEach(function (c) {
+    sheet.getRange(2, c, Math.max(sheet.getMaxRows() - 1, 1), 1).setNumberFormat('@');
+  });
+}
 function getOrCreateSheet(collection) {
   const meta = COLLECTIONS[collection];
   const headers = HEADERS[collection];
@@ -182,6 +203,7 @@ function getOrCreateSheet(collection) {
   if (!sheet) {
     sheet = ss.insertSheet(meta.sheet);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    applyTextFormat(sheet, collection);
   }
   return sheet;
 }
@@ -208,6 +230,7 @@ const BANDING_BY_COLLECTION = {
 // ไปที่จะรันซ้ำทุกครั้งที่มีการบันทึกข้อมูลใหม่ 1 แถว) — รันซ้ำได้ปลอดภัย ลบ banding เดิมก่อนใส่ใหม่เสมอ
 // กัน error "already has banding" ตอนกดรันซ้ำรอบที่ 2 เป็นต้นไป
 function styleSheet(sheet, numCols, color, collection) {
+  applyTextFormat(sheet, collection);   // ชีตที่สร้างไว้ก่อนหน้า (รัน setupDashboard ซ้ำ) ได้ฟอร์แมตข้อความด้วย
   const numRows = Math.max(sheet.getMaxRows(), 200);
   const header = sheet.getRange(1, 1, 1, numCols);
   header.setBackground(color).setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(11)

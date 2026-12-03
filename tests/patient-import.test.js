@@ -151,6 +151,24 @@ function run(t) {
     t.ok('regression: quoted comma kept inside one field, empty phone stays empty',
       r.rows[1].firstName === 'สมหญิง, ณ' && !r.rows[1].phone && r.rows[1].diagnosis === 'COPD');
   }
+
+  {
+    // regression: เพศ (ไทย/รหัส HOSxP) และวันเกิด (พ.ศ./เลขไทย/ปี 2 หลัก/วันที่ไม่จริง) ต้องไม่ถูกนำเข้าผิดเงียบๆ
+    const csv = [
+      'HN,คำนำหน้า,ชื่อ,นามสกุล,วันเกิด,เพศ,โรค',
+      '1001,นาง,สม,หญิง,15/03/2510,หญิง,COPD',
+      '1002,นาย,ชาย,ใจดี,๑๕/๐๓/๒๕๑๐,1,COPD',
+      '1003,นาง,ทด,สอบ,31/02/2520,2,Asthma',
+      '1004,นาย,สอง,หลัก,05/07/60,ชาย,COPD',
+    ].join('\n');
+    const r = parsePatientImportTable(csv);
+    t.ok('regression: เพศ "หญิง" และรหัส 2 -> F, รหัส 1 / "ชาย" -> M',
+      r.rows[0].gender === 'F' && r.rows[1].gender === 'M' && r.rows[2].gender === 'F' && r.rows[3].gender === 'M');
+    t.ok('regression: วันเกิด พ.ศ. 15/03/2510 -> 1967-03-15', r.rows[0].dateOfBirth === '1967-03-15');
+    t.ok('regression: เลขไทย ๑๕/๐๓/๒๕๑๐ -> 1967-03-15', r.rows[1].dateOfBirth === '1967-03-15');
+    t.ok('regression: วันที่ไม่จริง 31/02/2520 -> ปล่อยว่าง ไม่เก็บค่าเพี้ยน', r.rows[2].dateOfBirth === '');
+    t.ok('regression: ปี 2 หลัก 05/07/60 -> ปี 19xx/20xx ที่ถูกต้อง (ไม่ใช่ 0060)', /^(19|20)60-07-05$/.test(r.rows[3].dateOfBirth));
+  }
 }
 
 module.exports = { run };

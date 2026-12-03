@@ -5485,7 +5485,7 @@ function ProfileSetup({ firebaseUser, data, onDataChange, onProfileCreated }) {
       email: firebaseUser.email,
       prefix: pfx, name: name.trim(),
       username: (firebaseUser.email || '').split('@')[0],
-      role: isFirst ? 'admin' : role,
+      role: isFirst ? 'admin' : (role === 'admin' ? 'pharmacist' : role),   // บัญชีแรกเท่านั้นที่เป็น Admin เอง คนอื่นให้ Admin ปรับบทบาทในหน้าตั้งค่า
     };
     onDataChange({ ...(data || { patients:[], visits:[], telepharmacy:[], haCompliance:{medRec:[],adr:[],referrals:[],discharge:[],rca:[]} }), users: [...users, nu] });
     onProfileCreated?.(nu);  // set currentUser ทันที ไม่ต้องรอ round-trip
@@ -5522,7 +5522,7 @@ function ProfileSetup({ firebaseUser, data, onDataChange, onProfileCreated }) {
             <>
               <label style={{ fontSize:11, color:'rgba(255,255,255,0.5)', marginBottom:6, display:'block' }}>บทบาท</label>
               <div style={{ display:'flex', gap:8, marginBottom:12 }}>
-                {[['pharmacist','เภสัชกร'],['assistant','ผู้ช่วยเภสัชกร'],['admin','Admin']].map(([v,l]) => (
+                {[['pharmacist','เภสัชกร'],['assistant','ผู้ช่วยเภสัชกร']].map(([v,l]) => (
                   <button key={v} onClick={() => setRole(v)} style={{
                     flex:1, padding:'9px', borderRadius:10,
                     border: role===v ? '2px solid #3B82F6' : '1px solid rgba(255,255,255,0.15)',
@@ -7028,7 +7028,7 @@ function export43CHRONICFU(visits, patients, clinicCode, startDate, endDate) {
   }).sort((a, b) => (a.visitDate||"").localeCompare(b.visitDate||""));
 
   downloadCSV(
-    `43แฟม_CHRONICFU_รางเบืองตน_COPD-Asthma_${new Date().toISOString().slice(0,10)}.csv`,
+    `43แฟ้ม_CHRONICFU_ร่างเบื้องต้น_COPD-Asthma_${new Date().toISOString().slice(0,10)}.csv`,
     ['HOSPCODE', 'PID(กรอกเลขบัตรประชาชนเอง)', 'HN', 'SEQ', 'DATE_SERV', 'CHRONIC(ICD10)',
      'SBP', 'DBP', 'SMOKE', 'DRUG_USE', 'DRUG_ALLERGY', 'PROVIDER', 'D_UPDATE'],
     scoped.map((v, i) => {
@@ -8890,20 +8890,34 @@ function parsePatientImportTable(text) {
     // ไม่ throw ให้ทั้งแถวเสีย ปล่อยให้เป็นค่าว่างแล้วไปแก้ทีหลังในพรีวิว/ในแอพแทน
     const dobRaw = get(idxDOB);
     let dateOfBirth = '', age = parseInt(get(idxAge)) || 0;
-    const dobMatch = dobRaw.match(/^(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})$/);
-    if (dobMatch) {
-      const [, d, mo, y] = dobMatch;
-      dateOfBirth = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const computedAge = AppStore.calcAgeFromDOB?.(dateOfBirth);
-      if (computedAge != null) age = computedAge;
+    // รองรับเลขไทย (๑๒๓), ปี พ.ศ. (>=2400 ลบ 543), ปี 2 หลัก, d/m/y d-m-y d.m.y และ ISO yyyy-mm-dd; ตรวจว่าเป็นวันที่จริง
+    // (เดิมปี พ.ศ. ถูกเก็บเป็น 2510-03-15 อายุเป็นค่าว่าง, เลขไทย/ปี 2 หลักข้ามเงียบๆ, เดือน>12 ไม่ตรวจ)
+    const dobTxt = dobRaw.replace(/[๐-๙]/g, c => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(c))).trim();
+    let dd = 0, mm = 0, yy = 0;
+    const isoM = dobTxt.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    const dmyM = dobTxt.match(/^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2,4})$/);
+    if (isoM) { yy = +isoM[1]; mm = +isoM[2]; dd = +isoM[3]; }
+    else if (dmyM) { dd = +dmyM[1]; mm = +dmyM[2]; yy = +dmyM[3]; }
+    if (yy) {
+      if (yy < 100) yy += (yy > (new Date().getFullYear() % 100) ? 1900 : 2000);
+      if (yy >= 2400) yy -= 543;
+      const probe = new Date(yy, mm - 1, dd);
+      if (probe.getFullYear() === yy && probe.getMonth() === mm - 1 && probe.getDate() === dd) {
+        dateOfBirth = `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+        const computedAge = AppStore.calcAgeFromDOB?.(dateOfBirth);
+        if (computedAge != null) age = computedAge;
+      }
     }
 
     const phoneRaw = get(idxPhone);
     const phone = (!phoneRaw || phoneRaw === '-') ? '' : phoneRaw;
 
     const genderRaw = get(idxGender);
-    const gender = genderRaw
-      ? (genderRaw.toUpperCase().startsWith('F') ? 'F' : 'M')
+    // รองรับ F/M, หญิง/ชาย, รหัส HOSxP (1=ชาย, 2=หญิง) — เดิมเช็คแค่ขึ้นต้นด้วย F ทำให้ "หญิง"/"2" ถูกนำเข้าเป็นชายทั้งหมด
+    // ค่าที่ไม่รู้จักให้ดูจากคำนำหน้าแทน ไม่เดาเป็นชาย
+    const gRaw = genderRaw.trim().toUpperCase();
+    const gender = /^(F|หญิง|ผู้หญิง|2$)/.test(gRaw) ? 'F'
+      : /^(M|ชาย|ผู้ชาย|1$)/.test(gRaw) ? 'M'
       : (AppStore.genderFromPrefix?.(prefix) || 'M');
 
     const dxNorm = normalizeDiagnosis(get(idxDx));
@@ -12033,6 +12047,11 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
       setAttemptedSave(true);
       return;
     }
+    if (f.visitDate > ibLocalISO()) {
+      window.rxToast?.('⚠ วันที่มา visit เป็นวันในอนาคต — กรุณาตรวจสอบ (พิมพ์ปีผิดจะทำให้ visit นี้กลายเป็น "ล่าสุด" และคำนวณความเสี่ยงเพี้ยน)', 'error', 5500);
+      setAttemptedSave(true);
+      return;
+    }
     if (Object.keys(vitalsErr).length > 0) {
       window.rxToast?.('⚠ ค่าสัญญาณชีพที่กรอกอยู่นอกช่วงที่เป็นไปได้ — กรุณาแก้ไขก่อนบันทึก', 'error', 4500);
       setAttemptedSave(true);
@@ -12961,7 +12980,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
             <Btn variant="primary" onClick={() => {
               setF(showDraftPrompt.data);
               // เหตุการณ์กำเริบที่เพิ่มไว้ในร่างต้องกลับมาด้วย — เดิมร่างเก็บแต่ f ถ้ากรอกแค่เหตุการณ์ ฟอร์มกู้คืนมาว่างเปล่า
-              if (Array.isArray(showDraftPrompt.exacEvents)) setExacEvents(showDraftPrompt.exacEvents);
+              if (Array.isArray(showDraftPrompt.exacEvents)) setExacEvents(prev => [...prev, ...showDraftPrompt.exacEvents.filter(e => !prev.some(x => x.id === e.id))]);   // เพิ่มเฉพาะที่ร่างมีเพิ่ม ห้ามทับ/ลบเหตุการณ์ที่มีอยู่ตอนนี้
               setPrefillState('used');
               setShowDraftPrompt(null);
               // ร่างเก่าพา visitDate เดิมมาด้วย (เช่น เริ่มกรอกเมื่อวาน กู้คืนวันนี้) — ถ้าเป็น
@@ -14792,6 +14811,13 @@ function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackup
 // ลงทะเบียนยาพ่นที่ผู้ป่วยนำมาวันที่มารับบริการ: พิมพ์ HN -> พิมพ์/เลือกยาพ่นที่นำมา -> บันทึก ผูกกับผู้ป่วยในระบบ
 // เก็บเป็น data.inhalerBrought[] (1 รายการต่อผู้ป่วยต่อวัน id = `${date}_${patientId}`) ใช้ได้ทุกบทบาท (งานคัดกรอง
 // ก่อนพบเภสัชกร) ลิงก์ไปประวัติผู้ป่วย/ฟอร์มบันทึกการบริบาล และแสดงแบนเนอร์ในฟอร์มบันทึกการบริบาลของวันนั้น
+// นัดครั้งถัดไปที่มีผลจริง = nextVisit ของ visit ล่าสุดก่อนวันนั้น — nextVisit ของ visit เก่าที่ถูกแทนที่ด้วย visit ใหม่แล้วไม่นับ
+// (เดิม Dashboard ใช้ some() กับทุก visit ผู้ป่วยที่นัดถูกเลื่อนไปแล้วจึงยังโผล่ในคิววันเก่าที่เคยนัดไว้)
+function latestPriorNextVisit(visits, date) {
+  let best = null;
+  (visits || []).forEach(v => { if ((v.visitDate || '') < date && (!best || (v.visitDate || '') >= (best.visitDate || ''))) best = v; });
+  return best ? best.nextVisit : null;
+}
 function ibLocalISO(d) {
   const x = d || new Date();
   return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
@@ -16913,9 +16939,10 @@ const QualityKPIsDashboard = ({ data, navigate }) => {
   // รวมผู้ป่วยที่มีปัญหาจากทุกตัวชี้วัด (ของช่วงเวลาที่กำลังดูอยู่) ไว้ที่เดียว สำหรับ Action Center
   const actionCenterPatients = React.useMemo(() => getAllProblemPatients(metrics, kpis), [metrics, kpis]);
 
-  const passCount = metrics.filter(m => kpis[m.key]?.status === 'pass').length;
-  const warnCount = metrics.length - passCount;
-  const score     = Math.round((passCount / metrics.length) * 100);
+  const scoredMetrics = metrics.filter(m => kpis[m.key]?.den !== 0);   // den=0 = ไม่มีข้อมูล ไม่เอามานับคะแนน
+  const passCount = scoredMetrics.filter(m => kpis[m.key]?.status === 'pass').length;
+  const warnCount = scoredMetrics.length - passCount;
+  const score     = scoredMetrics.length ? Math.round((passCount / scoredMetrics.length) * 100) : 0;
 
   const quickSetRange = (months) => {
     const end   = new Date().toISOString().slice(0, 10);
@@ -21947,6 +21974,7 @@ function parseHOSxPAppointmentFile(arrayBuffer) {
 
 function matchImportedPatient(patients, hn) {
   const stripLead = s => (s || '').replace(/^0+/, '');
+  if (!stripLead(hn)) return undefined;   // HN "0000" ตัดศูนย์แล้วว่าง ห้ามไปจับคู่กับผู้ป่วยที่ HN ว่าง
   return patients.find(p => (p.hn || '').trim() === hn)
     || patients.find(p => stripLead((p.hn || '').trim()) === stripLead(hn));
 }
@@ -22262,7 +22290,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
     if (!backdateDate) return [];
     const scheduled = pts.filter(p => {
       const ptVisits = visitsByPt.get(p.id) || [];
-      return ptVisits.some(v => v.nextVisit === backdateDate);
+      return latestPriorNextVisit(ptVisits, backdateDate) === backdateDate;
     }).map(p => ({
       patient: p,
       checkedIn: (visitsByPt.get(p.id) || []).some(v => v.visitDate === backdateDate),
@@ -22285,7 +22313,7 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
     const scheduled = pts.filter(p => {
       const ptVisits = visitsByPt.get(p.id) || [];
       // Latest scheduled "nextVisit" for any past visit equals today
-      return ptVisits.some(v => v.nextVisit === todayStr);
+      return latestPriorNextVisit(ptVisits, todayStr) === todayStr;
     }).map(p => ({
       patient: p,
       checkedIn: (visitsByPt.get(p.id) || []).some(v => v.visitDate === todayStr),
@@ -22316,9 +22344,11 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
       { key: 'techniquePercent', icon: '🎯' }, { key: 'carePercent', icon: '👨‍⚕️' },
       { key: 'adherenceGoodPercent', icon: '💊' },
     ];
-    const failing = QUALITY_KPI_META.filter(m => kpis[m.key]?.status !== 'pass')
+    // ตัวชี้วัดที่ไม่มีข้อมูลเลย (den=0) ไม่นับว่าผ่าน/ไม่ผ่าน — เดิมคลินิกที่ยังไม่มีผู้ป่วยกลุ่มนั้นโดนเตือน "ไม่ผ่านเกณฑ์"
+    const scored = QUALITY_KPI_META.filter(m => kpis[m.key]?.den !== 0);
+    const failing = scored.filter(m => kpis[m.key]?.status !== 'pass')
       .map(m => ({ ...m, label: kpis[m.key]?.label || m.key }));
-    return { total: QUALITY_KPI_META.length, failCount: failing.length, failing };
+    return { total: scored.length, failCount: failing.length, failing };
   }, [data, todayStr]);
 
   // Audio beep on mount if high-risk patients scheduled today
