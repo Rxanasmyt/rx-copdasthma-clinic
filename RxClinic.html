@@ -3277,6 +3277,8 @@ Object.assign(window, { TemplatePicker, TemplateManager, loadTemplates, DEFAULT_
 // Adherence trend, Exacerbation trend over visits
 
 function Sparkline({ data, color, height = 50, width = 200, label, unit, formatVal, interventions }) {
+  // id ของ gradient ต้องเป็นอักขระที่ใช้ใน url(#...) ได้ — label เป็นไทย/มีช่องว่างและวงเล็บ ทำให้พื้นที่ใต้กราฟไม่แสดง
+  const gradId = 'sg' + Math.abs(Array.from(String(label || 'x')).reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7));
   if (!data || data.length === 0) {
     return (
       <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: C.textMuted }}>
@@ -3306,12 +3308,12 @@ function Sparkline({ data, color, height = 50, width = 200, label, unit, formatV
   return (
     <svg width={width} height={height} style={{ display: 'block' }}>
       <defs>
-        <linearGradient id={`grad-${label}`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%"  stopColor={color} stopOpacity="0.25" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={areaPath} fill={`url(#grad-${label})`} />
+      <path d={areaPath} fill={`url(#${gradId})`} />
       <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       {points.map((p, i) => (
         <g key={i}>
@@ -3337,40 +3339,46 @@ function TrendsSection({ visits }) {
   const sorted = [...visits].filter(v => v.visitDate).sort((a, b) => (a.visitDate||"").localeCompare(b.visitDate||""));
 
   // Detect interventions: SOAP P contains key intervention keywords OR DRP found
-  const interventions = sorted.map(v => {
+  // เก็บธง intervention ไว้ในจุดข้อมูลแต่ละจุด (ไม่ใช้ array ขนานตาม index) — catData/actData กรองเฉพาะ visit ที่มีคะแนน
+  // index จึงเลื่อน ⚡ ไปอยู่ผิดจุดเมื่อ visit ก่อนหน้าไม่มีคะแนน
+  const isIntervention = (v) => {
     const p = v.soap?.p || '';
     const hasDRP = v.drp?.noDRP === false && (v.drp?.items || []).length > 0;
     return /สอน|ปรับ|เพิ่ม|ลด|step.?up|step.?down|นัด|telepharmacy|กระตุ้น/i.test(p) || hasDRP;
-  });
+  };
 
   // Adherence: Good=3, Fair=2, Poor=1, none=0
   const adhMap = { Good: 3, Fair: 2, Poor: 1 };
   const adhData = sorted.map(v => ({
     date: v.visitDate,
     value: adhMap[v.adherence?.level] || 0,
+    iv: isIntervention(v),
   }));
 
   const exData = sorted.map(v => ({
     date: v.visitDate,
     value: v.exacerbation?.countThisYear || 0,
+    iv: isIntervention(v),
   }));
 
   const techData = sorted.map(v => {
     const techs = v.inhalerTechnique || [];
-    if (techs.length === 0) return { date: v.visitDate, value: 0 };
+    if (techs.length === 0) return { date: v.visitDate, value: 0, iv: isIntervention(v) };
     const scoreMap = { Good: 3, Acceptable: 2, Poor: 1 };
     const avg = techs.reduce((s, t) => s + (scoreMap[t.overallScore] || 0), 0) / techs.length;
-    return { date: v.visitDate, value: avg };
+    return { date: v.visitDate, value: avg, iv: isIntervention(v) };
   });
 
   const catData = sorted.map(v => ({
     date: v.visitDate,
     value: v.assessments?.cat?.allAnswered ? v.assessments.cat.score : null,
+    iv: isIntervention(v),
   })).filter(d => d.value !== null);
 
   const actData = sorted.map(v => ({
     date: v.visitDate,
     value: v.assessments?.act?.allAnswered ? v.assessments.act.score : null,
+    iv: isIntervention(v),
   })).filter(d => d.value !== null);
 
   const adhLabels = { 3: 'ดี', 2: 'พอใช้', 1: 'ต่ำ', 0: '—' };
@@ -3407,7 +3415,7 @@ function TrendsSection({ visits }) {
           <div>{trendArrow}</div>
         </div>
       </div>
-      <Sparkline data={data} color={color} width={240} height={48} label={title} formatVal={formatVal} interventions={interventions} />
+      <Sparkline data={data} color={color} width={240} height={48} label={title} formatVal={formatVal} interventions={(data || []).map(d => !!d.iv)} />
     </div>
   );
 
@@ -5105,7 +5113,7 @@ const RxOCR = (() => {
       const s = document.createElement('script');
       s.src = CDN;
       s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract failed to load'));
-      s.onerror = () => reject(new Error('ไม่สามารถโหลด OCR engine ได้ — ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต (จำเป็นแค่ครั้งแรก)'));
+      s.onerror = () => { loadPromise = null; s.remove(); reject(new Error('ไม่สามารถโหลด OCR engine ได้ — ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต (จำเป็นแค่ครั้งแรก)')); }
       document.head.appendChild(s);
     });
     return loadPromise;
@@ -6164,7 +6172,9 @@ function UserManager({ data, onDataChange, currentUser }) {
       message={`ยืนยันลบ "${confirmDeleteUser?.prefix || ''}${confirmDeleteUser?.name || ''}" ออกจากระบบ? การกระทำนี้ย้อนกลับไม่ได้`}
       danger
       onConfirm={() => {
-        const ndDel = appendAudit({ ...data, users: users.filter(x => x.id !== confirmDeleteUser.id) }, {
+        // บัญชี Firebase ของคนที่ถูกลบยังล็อกอินได้ และ ProfileSetup ให้สร้างโปรไฟล์ใหม่เองได้ — เก็บ uid ไว้ในรายการปิดใช้งาน
+        const blockedUids = Array.from(new Set([...(data.blockedUids || []), ...(confirmDeleteUser.uid ? [confirmDeleteUser.uid] : [])]));
+        const ndDel = appendAudit({ ...data, blockedUids, users: users.filter(x => x.id !== confirmDeleteUser.id) }, {
           user: currentUser ? `${currentUser.prefix}${currentUser.name}` : 'unknown',
           action: 'delete-user',
           summary: `ลบบัญชีผู้ใช้ ${confirmDeleteUser?.prefix || ''}${confirmDeleteUser?.name || ''} (${confirmDeleteUser?.email || ''})`,
@@ -6947,14 +6957,22 @@ async function bulkSyncCollectionToSheet(config, collection, allRows, onProgress
   let written = 0;
   for (let i = 0; i < allRows.length; i += BATCH) {
     const chunk = allRows.slice(i, i + BATCH);
-    const res = await fetch(config.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token: config.secret, collection, rows: chunk }),
-    });
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 30000);
+    let res;
+    try {
+      res = await fetch(config.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token: config.secret, collection, rows: chunk }),
+        signal: ctl.signal,
+      });
+    } catch (e) {
+      throw new Error(e.name === 'AbortError' ? 'หมดเวลารอ Google Sheet (30 วินาที)' : e.message);
+    } finally { clearTimeout(to); }
     if (!res.ok) throw new Error(`เซิร์ฟเวอร์ตอบ ${res.status}`);
-    const json = await res.json().catch(() => ({}));
-    if (json && json.ok === false) throw new Error(json.error || 'เซิร์ฟเวอร์ปฏิเสธคำขอ (ตรวจสอบ Secret)');
+    const json = await res.json().catch(() => null);
+    // ต้องได้ {ok:true} จริง — ถ้า Web App ไม่ได้ตั้งเป็น "Anyone" Google ตอบหน้า sign-in (HTML, status 200) แล้วเดิมนับว่าซิงค์สำเร็จ
+    if (!json || json.ok !== true) throw new Error((json && json.error) || 'Google Sheet ไม่ตอบกลับตามรูปแบบ (ตรวจว่า Deploy เป็น "ทุกคน/Anyone" และ URL ถูกต้อง)');
     written += chunk.length;
     onProgress?.(collection, written, allRows.length);
   }
@@ -6995,8 +7013,8 @@ async function pingSheetSync(config) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: config.secret, ping: true }),
   });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error || `เซิร์ฟเวอร์ตอบ ${res.status}`);
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json || json.ok !== true) throw new Error((json && json.error) || (res.ok ? 'ไม่ได้รับคำตอบที่ถูกต้อง — ตรวจว่า Deploy Web App เป็น "ทุกคน/Anyone"' : `เซิร์ฟเวอร์ตอบ ${res.status}`));
   return true;
 }
 
@@ -7188,7 +7206,7 @@ function printPatientReport(patient, visits, tele) {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #0F2D5E;">
       <div>
         <h1>${patient.prefix}${patient.firstName} ${patient.lastName}</h1>
-        <div class="meta">HN: ${patient.hn} · อายุ ${patient.age} ปี · ${patient.gender==='M'?'ชาย':'หญิง'} · ${patient.insurance}</div>
+        <div class="meta">HN: ${patient.hn} · อายุ ${AppStore.getPatientAge(patient) ?? '—'} ปี · ${patient.gender==='M'?'ชาย':'หญิง'} · ${patient.insurance || '—'}</div>
       </div>
       <div style="text-align:right">
         <div style="font-size:10px;color:#64748B">พิมพ์: ${new Date().toLocaleDateString('th-TH')}</div>
@@ -7198,7 +7216,7 @@ function printPatientReport(patient, visits, tele) {
     <div class="grid4">
       <div class="item"><label>การวินิจฉัย</label><div>${patient.diagnosis}${patient.goldGrade?' — GOLD '+patient.goldGrade:''}${patient.asthmaControl?' — '+patient.asthmaControl:''}</div></div>
       <div class="item"><label>โรคร่วม</label><div>${(patient.comorbidities||[]).join(', ')||'ไม่มี'}</div></div>
-      <div class="item"><label>เบอร์โทร</label><div style="font-weight:600">${patient.phone}</div></div>
+      <div class="item"><label>เบอร์โทร</label><div style="font-weight:600">${patient.phone || '—'}</div></div>
       <div class="item"><label>ปัจจัยเสี่ยง</label><div style="color:${rc};font-size:11px">${(patient.riskFlags||[]).join(' · ')||'ไม่มี'}</div></div>
     </div>
     <h2>บันทึกการบริบาล (${ptV.length} ครั้ง)</h2>
@@ -7770,7 +7788,7 @@ function printPatientTakeHome(patient, latestVisit) {
     <div class="contact">
       <strong>📞 เมื่ออาการแย่ลง</strong><br>
       ใช้ยา rescue เพิ่ม → หากไม่ดีขึ้นใน 24 ชม. ติดต่อกลับคลินิก หรือมา รพ.<br>
-      <span style="font-size:11px">โทรของผู้ป่วย: ${patient.phone}</span>
+      <span style="font-size:11px">โทรของผู้ป่วย: ${patient.phone || '—'}</span>
     </div>
 
     <div class="footer-note">
@@ -7803,7 +7821,7 @@ function printVisitSOAP(patient, visit) {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;padding-bottom:12px;border-bottom:3px solid #0F2D5E;">
       <div>
         <h1 style="font-size:16px;margin-bottom:2px">${patient.prefix}${patient.firstName} ${patient.lastName}</h1>
-        <div class="meta">HN: ${patient.hn} · อายุ ${patient.age} ปี · ${patient.insurance} · Visit: <strong>${fmtDMY(visit.visitDate)}</strong></div>
+        <div class="meta">HN: ${patient.hn} · อายุ ${AppStore.getPatientAge(patient) ?? '—'} ปี · ${patient.insurance || '—'} · Visit: <strong>${fmtDMY(visit.visitDate)}</strong></div>
       </div>
       <div style="text-align:right">
         <div style="font-size:10px;color:#64748B">พิมพ์: ${today}</div>
@@ -7971,7 +7989,7 @@ function printPatientQRCard(patient) {
           <img src="${qrURL}" alt="QR" style="width:200px;height:200px" />
           <div style="font-size:18px;font-weight:800;color:#0F2D5E;margin-top:10px">${patient.prefix}${patient.firstName} ${patient.lastName}</div>
           <div style="font-size:13px;color:#475569;margin-top:2px">HN: <strong>${patient.hn}</strong></div>
-          <div style="font-size:12px;color:#475569;margin-top:4px">อายุ ${patient.age} ปี · ${patient.diagnosis}</div>
+          <div style="font-size:12px;color:#475569;margin-top:4px">อายุ ${AppStore.getPatientAge(patient) ?? '—'} ปี · ${patient.diagnosis}</div>
           <div style="display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:${rc}">● ${patient.riskLevel||'Low'} Risk</div>
           <div style="font-size:10px;color:#94A3B8;margin-top:10px">สแกนเพื่อเปิดประวัติผู้ป่วยในระบบ</div>
         </div>
@@ -9030,12 +9048,16 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
       av = lastVisitByPt.get(a.id) || '0000'; bv = lastVisitByPt.get(b.id) || '0000';
     }
     if (typeof av === 'number') return sortAsc ? av - bv : bv - av;
-    return sortAsc ? String(av).localeCompare(String(bv)) : String(bv).localeCompare(String(av));
+    // HN เรียงแบบตัวเลข (9 < 10 < 100 ไม่ใช่ "10","100","9"); ชื่อเรียงตามพจนานุกรมไทย
+    const cmp = (x, y) => String(x ?? '').localeCompare(String(y ?? ''), 'th', { numeric: true });
+    return sortAsc ? cmp(av, bv) : cmp(bv, av);
   });
 
   pvEffect(() => { setPage(1); }, [filterSig, sortKey]);
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const paginated  = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // หน้าปัจจุบันเกินจำนวนหน้าได้ (ลบผู้ป่วยคนสุดท้ายของหน้า / ซิงค์ทำให้รายการสั้นลง) — เดิมตารางว่างและแถบเปลี่ยนหน้าซ่อน ออกไม่ได้
+  pvEffect(() => { if (page > totalPages) setPage(totalPages); }, [totalPages]);
+  const paginated  = sorted.slice((Math.min(page, totalPages) - 1) * PAGE_SIZE, Math.min(page, totalPages) * PAGE_SIZE);
   const toggleSort = (key) => { if (sortKey === key) setSortAsc(v => !v); else { setSortKey(key); setSortAsc(true); } };
   const SortIcon = ({ k }) => sortKey !== k ? <span style={{ opacity: 0.3, marginLeft: 3 }}>↕</span>
     : <span style={{ marginLeft: 3 }}>{sortAsc ? '↑' : '↓'}</span>;
@@ -11873,10 +11895,8 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
     if (!lastVisit) return;
     // Compute suggested nextVisit: 3 months for High/Medium, 6 months for Low
     const suggestNextVisit = () => {
-      const d = new Date();
       const months = (lastVisit.riskLevel === 'High' || lastVisit.riskLevel === 'Medium') ? 3 : 6;
-      d.setMonth(d.getMonth() + months);
-      return d.toISOString().slice(0, 10);
+      return ibLocalISO(addMonthsClamped(new Date(), months));
     };
     setF(prev => ({
       ...prev,
@@ -12732,8 +12752,8 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
                 <Input type="date" value={f.nextVisit} onChange={v => set('nextVisit', v)} />
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                   {[{ l: '+2 สัปดาห์', d: 14 }, { l: '+1 เดือน', m: 1 }, { l: '+3 เดือน', m: 3 }, { l: '+6 เดือน', m: 6 }].map(o => {
-                    const base = new Date((f.visitDate || ibLocalISO()) + 'T00:00:00');
-                    if (o.d) base.setDate(base.getDate() + o.d); else base.setMonth(base.getMonth() + o.m);
+                    let base = new Date((f.visitDate || ibLocalISO()) + 'T00:00:00');
+                    if (o.d) base.setDate(base.getDate() + o.d); else base = addMonthsClamped(base, o.m);
                     const iso = ibLocalISO(base);
                     return <button key={o.l} type="button" onClick={() => set('nextVisit', iso)}
                       style={{ padding: '4px 11px', borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
@@ -14817,6 +14837,14 @@ function latestPriorNextVisit(visits, date) {
   let best = null;
   (visits || []).forEach(v => { if ((v.visitDate || '') < date && (!best || (v.visitDate || '') >= (best.visitDate || ''))) best = v; });
   return best ? best.nextVisit : null;
+}
+// บวก/ลบเดือนแบบไม่ล้นเดือน (31 ส.ค. + 1 เดือน = 30 ก.ย. ไม่ใช่ 1 ต.ค.) — setMonth ตรงๆ ล้นไปเดือนถัดไปเมื่อวันที่ไม่มีในเดือนปลายทาง
+function addMonthsClamped(date, n) {
+  const d = new Date(date.getTime());
+  const day = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return d;
 }
 function ibLocalISO(d) {
   const x = d || new Date();
@@ -16946,9 +16974,8 @@ const QualityKPIsDashboard = ({ data, navigate }) => {
 
   const quickSetRange = (months) => {
     const end   = new Date().toISOString().slice(0, 10);
-    const start = new Date();
-    start.setMonth(start.getMonth() - months);
-    setDateRange({ start: start.toISOString().slice(0, 10), end });
+    const start = addMonthsClamped(new Date(), -months);
+    setDateRange({ start: ibLocalISO(start), end });
   };
   // ── "ทั้งหมด" — ดึง KPI/รายชื่อผู้ป่วยจากทั้งทะเบียน ไม่ใช่แค่ผู้ป่วยที่มาในช่วงที่เลือก ──
   // ใช้วันที่ visit แรกสุดที่มีบันทึกจริงเป็นจุดเริ่ม (กันพลาดกรณีข้อมูลเก่ากว่าที่คาด) ไม่ใช่วันคงที่เดา
@@ -21794,7 +21821,7 @@ function VisitTrendBars({ visits }) {
     const result = [];
     for (let i = 5; i >= 0; i--) {
       const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
-      const key = d.toISOString().slice(0, 7);
+      const key = ibLocalISO(d).slice(0, 7);   // toISOString เป็น UTC — 00:00-07:00 น. ได้เดือนก่อนหน้า ทุกแท่งเลื่อนผิดเดือน
       const count = visits.filter(v => (v.visitDate || '').startsWith(key)).length;
       result.push({ label: d.toLocaleDateString('th-TH', { month: 'short' }), count });
     }
@@ -23239,6 +23266,7 @@ function App() {
     const emailLc = (fbUser.email || '').toLowerCase();
     const profile = (data.users || []).find(u =>
       u.uid === fbUser.uid || (u.email && u.email.toLowerCase() === emailLc));
+    if ((data.blockedUids || []).includes(fbUser.uid)) { setCurrentUser(null); return; }   // ถูกลบ/ปิดใช้งานโดย Admin
     if (profile) {
       // Auto-link uid if missing (migration from old PIN-based users)
       const resolved = profile.uid ? profile : { ...profile, uid: fbUser.uid, email: fbUser.email || profile.email };
@@ -23320,6 +23348,7 @@ function App() {
   // onSnapshot handler ข้างในต้องใช้ตรวจว่ามีการแก้ไขค้าง sync อยู่ไหมก่อนจะ setData ทับ
   const pendingData = useRef(null);
   const [pendingSync, setPendingSync] = useState(false);  // มีงานค้าง sync หรือไม่
+  const [docKB, setDocKB] = useState(0);  // ขนาดข้อมูลทั้งคลินิก (เอกสารเดียวใน Firestore เพดาน ~900KB — เต็มแล้วบันทึกไม่ได้)
   // เอกสารจาก onSnapshot ที่มาถึงระหว่างที่ยังมีการแก้ไขค้าง sync อยู่ — พักไว้ก่อน ไม่ใช้ setData ทันที
   // (ดู onSnapshot handler ด้านล่าง) แล้วค่อยเอามาใช้ทีหลังเมื่อ flush เสร็จ กันข้อมูลของอีกเครื่องที่
   // เพิ่งมาถึง "ทับ" การแก้ไขที่ยังไม่ sync ของเราเองใน React state — ถ้าโดนทับแล้วผู้ใช้พิมพ์อะไรต่อ
@@ -23475,6 +23504,7 @@ function App() {
 
   const flushToCloud = useCallback((nd) => {
     const sig = dataSig(nd);
+    try { setDocKB(Math.round(new TextEncoder().encode(sig).length / 1024)); } catch { /* ไม่เป็นไร */ }
     if (sig === lastRemoteSig.current) {
       pendingData.current = null; setPendingSync(false);
       try { localStorage.removeItem('rx_offline_draft'); } catch {}
@@ -23531,6 +23561,13 @@ function App() {
         setSyncStatus('error');
       });
   }, [maybeAutoBackup, applyBufferedRemoteIfAny]);
+
+  // ซิงค์ไม่สำเร็จ (เน็ตหลุด/ถูกปฏิเสธ) ต้องลองใหม่เองเป็นระยะ — เดิมข้อความบอก "กำลังลองใหม่อัตโนมัติ" แต่จริงๆ รอแค่การแก้ไขครั้งถัดไปหรือกดปุ่มเอง
+  useEffect(() => {
+    if (!pendingSync || syncStatus !== 'error') return undefined;
+    const id = setInterval(() => { if (navigator.onLine && pendingData.current) flushToCloud(pendingData.current); }, 30000);
+    return () => clearInterval(id);
+  }, [pendingSync, syncStatus, flushToCloud]);
 
   const handleDataChange = useCallback((nd) => {
     setData(nd);
@@ -23839,6 +23876,16 @@ function App() {
     );
   }
   if (!currentUser) {
+    if (fbUser && (data.blockedUids || []).includes(fbUser.uid)) {
+      return (
+        <div style={{ position:'fixed', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:14, background:'linear-gradient(145deg,#050B1E,#0B1D45)', color:'#fff', padding:24, textAlign:'center', fontFamily:'Sarabun,sans-serif' }}>
+          <div style={{ fontSize:44 }}>🚫</div>
+          <div style={{ fontSize:16, fontWeight:700 }}>บัญชีนี้ถูกปิดการใช้งาน</div>
+          <div style={{ fontSize:13, color:'rgba(255,255,255,0.65)', maxWidth:340 }}>ผู้ดูแลระบบได้ลบบัญชีนี้ออกจากคลินิกแล้ว หากเข้าใจว่าเป็นความผิดพลาด กรุณาติดต่อผู้ดูแลระบบ</div>
+          <button onClick={handleLogout} style={{ padding:'10px 22px', borderRadius:10, border:'none', background:'#3B82F6', color:'#fff', fontWeight:700, fontSize:14, cursor:'pointer', fontFamily:'inherit' }}>ออกจากระบบ</button>
+        </div>
+      );
+    }
     return <ProfileSetup firebaseUser={fbUser} data={data} onDataChange={handleDataChange} onProfileCreated={u => setCurrentUser(u)} />;
   }
   const renderView = () => {
@@ -23974,8 +24021,17 @@ function App() {
               </span>
             )}
 
+            {/* ข้อมูลใกล้เต็มเพดานเอกสาร Firestore (900KB) — เตือนล่วงหน้า ก่อนที่การบันทึกจะถูกปฏิเสธทั้งหมด */}
+            {docKB >= 650 && (
+              <button onClick={() => window.rxToast?.(`ข้อมูลคลินิกมีขนาด ~${docKB}KB จากเพดาน ~900KB — เมื่อเต็มจะบันทึกไม่ได้ ควรสำรองข้อมูล (รายงาน → สำรอง) แล้วแจ้งผู้ดูแลเพื่อย้ายไปโหมด collections หรือลบข้อมูลที่ไม่ใช้`, 'error', 9000)}
+                title="ข้อมูลใกล้เต็ม — คลิกดูรายละเอียด"
+                style={{ fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20, background: docKB >= 800 ? C.highBg : C.mediumBg, color: docKB >= 800 ? C.high : C.medium, border: `1px solid ${docKB >= 800 ? C.highBorder : C.mediumBorder}`, cursor: 'pointer', fontFamily: 'inherit' }}>
+                💾 ข้อมูล {docKB}/900KB
+              </button>
+            )}
+
             {/* Pending sync queue badge */}
-            {pendingSync && !isMobile && (
+            {pendingSync && (
               <button onClick={() => { if (pendingData.current) flushToCloud(pendingData.current); }}
                 title="มีข้อมูลรอซิงค์ขึ้น Cloud — คลิกเพื่อลองอีกครั้ง"
                 className="rx-pulse" style={{ fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20, background: C.mediumBg, color: C.medium, border: `1px solid ${C.mediumBorder}`, cursor: 'pointer' }}>

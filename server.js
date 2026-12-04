@@ -26,8 +26,19 @@ function getLocalIP() {
 console.log(`Serving from: ${APP_DIR}`);
 console.log(`HTML file: ${HTML_FILE}`);
 
+// ไฟล์ที่หน้าเว็บอ้างถึง (ไอคอน/manifest/service worker) — เดิม server ตอบเฉพาะ "/" ทำให้ไอคอนและ splash พังบน localhost
+const STATIC_FILES = {
+  '/manifest.json': ['manifest.json', 'application/manifest+json; charset=utf-8'],
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+  '/favicon.ico': ['favicon.ico', 'image/x-icon'],
+};
+
 const server = http.createServer((req, res) => {
-  if (req.url === '/' || req.url === '') {
+  const pathname = (req.url || '/').split('?')[0];
+  if (pathname === '/' || pathname === '/index.html') {
     fs.readFile(HTML_FILE, 'utf8', (err, data) => {
       if (err) {
         console.error('Error reading RxClinic.html:', err);
@@ -38,15 +49,21 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(data);
     });
+  } else if (STATIC_FILES[pathname]) {
+    const [file, type] = STATIC_FILES[pathname];
+    fs.readFile(path.join(APP_DIR, file), (err, data) => {
+      if (err) { res.writeHead(404); res.end('Not found'); return; }
+      res.writeHead(200, { 'Content-Type': type });
+      res.end(data);
+    });
   } else {
     res.writeHead(404);
     res.end('Not found');
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  const localIP = getLocalIP();
+// ผูกกับเครื่องนี้เท่านั้น (127.0.0.1) — เดิม 0.0.0.0 เปิดให้ทุกเครื่องในเครือข่ายคลินิกเปิดแอพ (มีค่า Firebase config ฝังอยู่) ได้
+server.listen(PORT, '127.0.0.1', () => {
   console.log(`✓ Server ready at http://localhost:${PORT}/`);
-  console.log(`✓ Also accessible at http://${localIP}:${PORT}/`);
   console.log(`✓ Press Ctrl+C to stop`);
 });

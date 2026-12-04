@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # ไม่ยกเลิกรันที่กำลัง deploy อยู่ (ยกเลิกกลางทางทิ้ง deployment ค้าง/ข้าม bump+release) — รันถัดไปรอคิวแทน
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -32,6 +33,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      # ไม่ deploy ถ้าชุดทดสอบไม่ผ่าน (เดิม test.yml รันขนานกันและไม่ขวาง deploy)
+      - name: Run tests
+        run: node tests/run-all.js
 
       - name: Prepare site files
         run: |
@@ -62,6 +67,7 @@ jobs:
       - name: Bump version and create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           # อ่าน version จากไฟล์ แล้ว increment patch
           CURRENT=$(cat VERSION)
@@ -77,6 +83,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add VERSION
           git commit -m "chore: bump version to ${NEXT} [skip ci]"
+          # master อาจขยับไปแล้วระหว่าง deploy — rebase ก่อน push กัน push ถูกปฏิเสธแล้ว job ล้มโดยไม่สร้าง release
+          git pull --rebase origin master
           git push
 
           # สร้าง GitHub Release
@@ -87,7 +95,7 @@ jobs:
           **https://rxanasmyt.github.io/rx-copdasthma-clinic/**
 
           ### 📝 การเปลี่ยนแปลง
-          ${{ github.event.head_commit.message }}
+          ${COMMIT_MSG}
           EOF
           )" \
             --latest
