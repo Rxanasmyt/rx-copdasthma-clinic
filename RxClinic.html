@@ -3830,7 +3830,7 @@ function ClinicalDecisionSupport({ patient, medications, inhalerTechnique, adher
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 700, color: C.text }}>{it.title}</span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: it.color, background: `${it.color}18`, padding: '1px 6px', borderRadius: 10 }}>{pLabel[it.p]}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: it.color, background: `${tint(it.color,'18')}`, padding: '1px 6px', borderRadius: 10 }}>{pLabel[it.p]}</span>
               </div>
               <div style={{ fontSize: 11.5, color: C.textMuted, lineHeight: 1.45 }}>{it.detail}</div>
             </div>
@@ -8048,7 +8048,9 @@ function buildLineFollowup(patient, visit, clinicName) {
 function openLineMessage(text) {
   if (!text) return;
   try { navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {}); } catch { /* ไม่เป็นไร */ }
-  const w = window.open('https://line.me/R/msg/text/?' + encodeURIComponent(text), '_blank', 'noopener');
+  // ห้ามใส่ 'noopener' ใน features — window.open จะคืน null เสมอ ทำให้แจ้งว่าเปิด LINE ไม่ได้ทั้งที่เปิดแล้ว
+  const w = window.open('https://line.me/R/msg/text/?' + encodeURIComponent(text), '_blank');
+  if (w) { try { w.opener = null; } catch { /* ไม่เป็นไร */ } }
   window.rxToast?.(w ? 'เปิด LINE แล้ว — เลือกผู้รับแล้วกดส่ง (ข้อความถูกคัดลอกไว้ด้วย)' : 'เปิด LINE ไม่ได้ — คัดลอกข้อความแล้ว วางในแชทได้เลย', w ? 'success' : 'info');
 }
 async function copyLineMessage(text) {
@@ -9414,7 +9416,7 @@ function PatientAICard({ patient, visits }) {
   return (
     <Card style={{ marginBottom: 20, borderLeft: `4px solid ${sc}` }}>
       <div style={{ display:'flex', alignItems:'center', gap:14, flexWrap:'wrap' }}>
-        <div style={{ width:62, height:62, borderRadius:14, flexShrink:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', background:`${sc}14`, color:sc }}>
+        <div style={{ width:62, height:62, borderRadius:14, flexShrink:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', background:`${tint(sc,'14')}`, color:sc }}>
           <span style={{ fontSize:24, fontWeight:800, lineHeight:1 }}>{a.score}</span>
           <span style={{ fontSize:11, fontWeight:600 }}>/100</span>
         </div>
@@ -9422,7 +9424,7 @@ function PatientAICard({ patient, visits }) {
           <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:3 }}>
             <span style={{ fontSize:15 }}>🤖</span>
             <span style={{ fontSize:14, fontWeight:800, color:C.primary }}>AI Clinical Analysis</span>
-            <span style={{ fontSize:11, fontWeight:700, color:sc, background:`${sc}18`, padding:'2px 9px', borderRadius:20 }}>{a.scoreLevel}</span>
+            <span style={{ fontSize:11, fontWeight:700, color:sc, background:`${tint(sc,'18')}`, padding:'2px 9px', borderRadius:20 }}>{a.scoreLevel}</span>
           </div>
           <div style={{ fontSize:12.5, color:C.text, lineHeight:1.5 }}>{a.summary}</div>
         </div>
@@ -11072,7 +11074,7 @@ function DrugSearchBox({ value, onChange, autoOpen, onSelected }) {
                 <div style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
                   {isSelected && <span style={{ fontSize: 11, color: C.low, flexShrink: 0 }}>✓</span>}
                   <span style={{ flex: 1, fontSize: 13, color: C.text, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
-                  <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 10, background: `${cc}18`, color: cc, flexShrink: 0, whiteSpace: 'nowrap' }}>{item.category}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 10, background: `${tint(cc,'18')}`, color: cc, flexShrink: 0, whiteSpace: 'nowrap' }}>{item.category}</span>
                 </div>
                 {info && isHovered && (
                   <div style={{
@@ -11355,7 +11357,7 @@ function AssessmentCollapsible({ title, subtitle, icon, color, hasData, summary,
         </span>
       </button>
       {open && (
-        <div style={{ padding: '0 16px 16px', borderTop: `1px solid ${color}20` }}>
+        <div style={{ padding: '0 16px 16px', borderTop: `1px solid ${tint(color,'20')}` }}>
           <div style={{ paddingTop: 14 }}>{children}</div>
         </div>
       )}
@@ -12067,7 +12069,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
       setAttemptedSave(true);
       return;
     }
-    if (f.visitDate > ibLocalISO()) {
+    if (f.visitDate > ibLocalISO() && (!isEditing || f.visitDate !== editingVisit.visitDate)) {
       window.rxToast?.('⚠ วันที่มา visit เป็นวันในอนาคต — กรุณาตรวจสอบ (พิมพ์ปีผิดจะทำให้ visit นี้กลายเป็น "ล่าสุด" และคำนวณความเสี่ยงเพี้ยน)', 'error', 5500);
       setAttemptedSave(true);
       return;
@@ -21933,7 +21935,7 @@ function AIInsightsPanel({ data, navigate }) {
                       <span style={{ fontSize:13, fontWeight:700, color:C.text, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
                         {patient.prefix}{patient.firstName} {patient.lastName}
                       </span>
-                      <span style={{ fontSize:11, fontWeight:700, color:scoreColor(score), background:`${scoreColor(score)}18`, padding:'1px 7px', borderRadius:20, flexShrink:0 }}>{scoreLevel}</span>
+                      <span style={{ fontSize:11, fontWeight:700, color:scoreColor(score), background:`${tint(scoreColor(score),'18')}`, padding:'1px 7px', borderRadius:20, flexShrink:0 }}>{scoreLevel}</span>
                     </div>
                     <div style={{ fontSize:11, color:C.textMuted, marginTop:2, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
                       {topAlert ? `${topAlert.icon} ${topAlert.title}` : summary}
@@ -23116,6 +23118,7 @@ async function assembleDataFromCollections(db) {
     // อ่านคืนในโหมด collections เลย ทำให้ทุกครั้งที่ reload/สลับเครื่อง ความคืบหน้าที่บันทึกไว้หายหมด
     // ทั้งที่ข้อมูลนี้ถูกใช้เลี้ยง KPI คุณภาพและรายงาน HA — เก็บไว้ใน meta/main เหมือน auditLog
     drpTracker: meta.drpTracker || {},
+    blockedUids: meta.blockedUids || [],
     _savedAt: Date.now(),
   };
 }
@@ -23166,8 +23169,8 @@ function buildCollectionWriteOps(db, prevData, nextData) {
   // meta (auditLog + clinicCode + drpTracker): เอกสารเดียว เขียนเฉพาะตอนเปลี่ยนจริง — เหมือน haCompliance
   // drpTracker เพิ่มเข้ามาที่นี่เพราะเดิมโหมด collections ไม่เคยเขียนฟิลด์นี้ลง Firestore เลย
   // (ทุกการบันทึกสถานะแก้ไข DRP อยู่แค่ใน React state ชั่วคราว หายเมื่อ reload/สลับเครื่อง)
-  const prevMeta = { auditLog: prevData?.auditLog || [], clinicCode: prevData?.clinicCode || '', drpTracker: prevData?.drpTracker || {} };
-  const nextMeta = { auditLog: nextData?.auditLog || [], clinicCode: nextData?.clinicCode || '', drpTracker: nextData?.drpTracker || {} };
+  const prevMeta = { auditLog: prevData?.auditLog || [], clinicCode: prevData?.clinicCode || '', drpTracker: prevData?.drpTracker || {}, blockedUids: prevData?.blockedUids || [] };
+  const nextMeta = { auditLog: nextData?.auditLog || [], clinicCode: nextData?.clinicCode || '', drpTracker: nextData?.drpTracker || {}, blockedUids: nextData?.blockedUids || [] };
   if (JSON.stringify(prevMeta) !== JSON.stringify(nextMeta)) {
     ops.push({ ref: db.collection('meta').doc('main'), data: nextMeta });
   }

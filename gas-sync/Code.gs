@@ -146,8 +146,12 @@ function writeRows(collection, rows) {
   }
 
   // ข้อความที่ขึ้นต้นด้วย = + @ จะถูก Sheets ตีเป็นสูตร (เช่นบันทึก/ชื่อที่ผู้ใช้พิมพ์) — ใส่ ' นำหน้าให้เป็นข้อความ
+  // คอลัมน์ที่ฟอร์แมตเป็นข้อความแล้ว (HN/เลขบัตร/เบอร์โทร) ไม่ต้องใส่ ' — เซลล์ข้อความไม่ประเมินสูตร และ ' จะโชว์จริง เช่นเบอร์ +66...
+  const textCols = (TEXT_COLUMNS[collection] || []).map(function (c) { return c - 1; });
   rows = rows.map(function (r) {
-    return r.map(function (v) { return (typeof v === 'string' && /^[=+@]/.test(v)) ? "'" + v : v; });
+    return r.map(function (v, idx) {
+      return (typeof v === 'string' && /^[=+@]/.test(v) && textCols.indexOf(idx) === -1) ? "'" + v : v;
+    });
   });
 
   const sheet = getOrCreateSheet(collection);
