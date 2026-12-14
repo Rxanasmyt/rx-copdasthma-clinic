@@ -1067,8 +1067,8 @@ const COMMON_MEDICATIONS = [
   { name: 'Furosemide 40 mg',           category: 'Loop Diuretic', defaultDevice: 'Oral', type: 'oral' },
   { name: 'Atenolol 50 mg',             category: 'BB',          defaultDevice: 'Oral', type: 'oral' },
   { name: 'Metoprolol 50 mg',           category: 'BB',          defaultDevice: 'Oral', type: 'oral' },
-  { name: 'Carvedilol 6.25 mg',         category: 'BB',          defaultDevice: 'Oral', type: 'oral' },
-  { name: 'Carvedilol 12.5 mg',         category: 'BB',          defaultDevice: 'Oral', type: 'oral' },
+  { name: 'Carvedilol 6.25 mg',         category: 'BB-NS',          defaultDevice: 'Oral', type: 'oral' },
+  { name: 'Carvedilol 12.5 mg',         category: 'BB-NS',          defaultDevice: 'Oral', type: 'oral' },
   { name: 'Propranolol 40 mg',          category: 'BB-NS',       defaultDevice: 'Oral', type: 'oral' },
   { name: 'Spironolactone 25 mg',       category: 'Aldosterone Ant', defaultDevice: 'Oral', type: 'oral' },
   // ── Oral: เบาหวาน (Diabetes) ────────────────────────
@@ -1144,14 +1144,18 @@ const COMMON_MEDICATIONS = [
 // 2) เสริมด้วยการจับ keyword ในชื่อยาเสมอ (ครอบคลุมยาที่พิมพ์เอง/สะกดต่างกัน/ยังไม่มีในลิสต์ preset)
 //    ผลจากทั้งสองวิธีจะถูกรวมกัน (union) ไม่ใช่แทนที่กัน เพื่อไม่ให้พลาดยาที่ควรนับ
 const RESP_DRUG_KEYWORDS = {
-  ICS:  ['budesonide', 'fluticasone', 'beclomethasone', 'ciclesonide', 'mometasone',
-         'symbicort', 'seretide', 'trelegy', 'foster', 'flixotide', 'pulmicort'],
+  // รวมชื่อสามัญสะกดแบบ INN (beclometasone), ชื่อการค้าที่พบในไทย และยาผสม — ชื่อที่ไม่อยู่ในรายการจะถูกจัดเป็น "ไม่ใช่ยาระบบหายใจ"
+  // ทำให้ KPI3/KPI4 นับต่ำและกฎ DRP (ขาด LABA/LAMA, SABA อย่างเดียวในหืด) ยิงผิด
+  ICS:  ['budesonide', 'fluticasone', 'beclomethasone', 'beclometasone', 'ciclesonide', 'mometasone',
+         'symbicort', 'seretide', 'trelegy', 'foster', 'flixotide', 'pulmicort', 'relvar', 'breo', 'flutiform',
+         'trimbow', 'qvar', 'alvesco', 'asmanex'],
   LABA: ['salmeterol', 'formoterol', 'vilanterol', 'olodaterol', 'indacaterol',
-         'seretide', 'symbicort', 'anoro', 'trelegy', 'ultibro', 'spiolto'],
-  LAMA: ['umeclidinium', 'tiotropium', 'glycopyrronium', 'aclidinium',
-         'anoro', 'trelegy', 'spiriva', 'ultibro', 'spiolto', 'seebri', 'incruse'],
-  SABA: ['salbutamol', 'terbutaline', 'albuterol', 'berodual'],
-  SAMA: ['ipratropium', 'berodual'],
+         'seretide', 'symbicort', 'anoro', 'trelegy', 'ultibro', 'spiolto',
+         'foster', 'relvar', 'breo', 'flutiform', 'trimbow', 'duaklir', 'bevespi', 'onbrez', 'serevent'],
+  LAMA: ['umeclidinium', 'tiotropium', 'glycopyrronium', 'glycopyrrolate', 'aclidinium',
+         'anoro', 'trelegy', 'spiriva', 'ultibro', 'spiolto', 'seebri', 'incruse', 'trimbow', 'duaklir', 'bevespi'],
+  SABA: ['salbutamol', 'terbutaline', 'albuterol', 'berodual', 'ventolin', 'bricanyl', 'combivent'],
+  SAMA: ['ipratropium', 'berodual', 'atrovent', 'combivent'],
 };
 const classifyRespiratoryMed = (name) => {
   const result = { ICS: false, LABA: false, LAMA: false, SABA: false, SAMA: false };
@@ -2983,7 +2987,7 @@ function BeersAlert({ patient, medications, compact }) {
       <div style={{ background: '#D97706', color: '#fff', padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 18 }}>👴</span>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 700 }}>Beers Criteria — ผู้สูงอายุ ({patient.age} ปี)</div>
+          <div style={{ fontSize: 12, fontWeight: 700 }}>Beers Criteria — ผู้สูงอายุ ({getPatientAge(patient) ?? patient.age} ปี)</div>
           <div style={{ fontSize: 11, opacity: 0.85 }}>ยาที่ต้องระวังในผู้สูงอายุ {alerts.length} รายการ</div>
         </div>
       </div>
@@ -3918,6 +3922,16 @@ function checkInteractions(medications, patient) {
       });
     }
   });
+  // กฎที่ซ้อนกันทำให้คู่ยาเดียวกันได้หลายแจ้งเตือน (เช่น Salbutamol + Propranolol = 3 รายการ) แล้ว detectDRP ก็สร้าง DRP ซ้ำตาม —
+  // รวมเป็นรายการเดียวต่อคู่ยา (ไม่สนลำดับ) เก็บรายการที่รุนแรงกว่าไว้
+  const sevRank = { High: 3, Major: 3, Medium: 2, Moderate: 2, Low: 1, Minor: 1 };
+  const bestByPair = new Map();
+  alerts.forEach(a => {
+    const key = [String(a.drug1).toLowerCase(), String(a.drug2).toLowerCase()].sort().join('|');
+    const cur = bestByPair.get(key);
+    if (!cur || (sevRank[a.severity] || 0) > (sevRank[cur.severity] || 0)) bestByPair.set(key, a);
+  });
+  alerts.length = 0; bestByPair.forEach(a => alerts.push(a));
 
   // Smoking + Theophylline check
   if (patient?.smokingStatus === 'Current' && medNames.some(n => n.includes('theophylline'))) {
@@ -4190,7 +4204,11 @@ function detectDRP(visit, patient) {
   const has = (kw) => medNames.some(n => n.includes(kw.toLowerCase()));
   const catOf = (name) => {
     const m = (AppStore.COMMON_MEDICATIONS || []).find(x => x.name === name);
-    return m ? m.category : '';
+    if (m && m.category) return m.category;
+    // ชื่อที่พิมพ์เองหรือชื่อการค้าที่ไม่อยู่ใน preset เดิมได้หมวดว่าง ทำให้กฎขาดยากลุ่ม LABA หรือ LAMA ยิงทั้งที่ผู้ป่วยใช้ LAMA อยู่
+    // และกฎใช้ SABA อย่างเดียวในผู้ป่วยหืดไม่ยิงเลย ใช้ classifyRespiratoryMed ช่วยจัดหมวดแทน
+    const cls = classifyRespiratoryMed(name);
+    return Object.keys(cls).filter(k => cls[k]).join('/');
   };
   const cats = meds.map(m => catOf(m.name));
   const hasCat = (frag) => cats.some(c => (c || '').toLowerCase().includes(frag.toLowerCase()));
@@ -4362,13 +4380,13 @@ function detectDRP(visit, patient) {
   if (hasNSBB && (dx === 'Asthma' || dx === 'Both')) {
     out.push({ code: 'P2.2', categoryEn: 'Contraindication (absolute in Asthma)', categoryTh: 'ข้อห้ามใช้เด็ดขาดในหืด',
       severity: 'High',
-      problemEn: 'Non-selective beta-blocker (Propranolol) in asthma — absolute contraindication',
-      problemTh: 'ใช้ Beta-blocker ไม่ selective (Propranolol) ในผู้ป่วยหืด — ข้อห้ามใช้เด็ดขาด',
+      problemEn: 'Non-selective beta-blocker (Propranolol/Carvedilol) in asthma — absolute contraindication',
+      problemTh: 'ใช้ Beta-blocker ไม่ selective (Propranolol/Carvedilol) ในผู้ป่วยหืด — ข้อห้ามใช้เด็ดขาด',
       actionEn: 'Discontinue non-selective BB; if BB required use cardioselective BB1 (Atenolol/Metoprolol) with close monitoring',
       actionTh: 'หยุด Non-selective BB ทันที ถ้าจำเป็นต้องใช้ BB เปลี่ยนเป็น Cardioselective BB (Atenolol/Metoprolol) พร้อมเฝ้าระวัง' });
   }
   // 9c) Cardioselective BB (Atenolol/Metoprolol/Carvedilol) in Asthma — relative caution
-  const hasBB = hasCat('BB');
+  const hasBB = cats.some(c => c === 'BB');   // ต้องตรงทั้งคำ ถ้าใช้ includes จะจับหมวด BB-NS ด้วย แล้วขึ้นคำเตือนซ้อนกันสองแบบ
   if (hasBB && (dx === 'Asthma' || dx === 'Both')) {
     out.push({ code: 'P2.1', categoryEn: 'Adverse drug reaction (potential)', categoryTh: 'ระวังผลข้างเคียงในหืด',
       severity: 'Medium',
@@ -4582,7 +4600,7 @@ function autoGenerateSOAP(visit, patient) {
   if (ex.hospitalized) exPart.push('นอน รพ.');
   if (ex.erVisit) exPart.push('เข้า ER');
   if (exPart.length) sParts.push(`Exacerbation: ${exPart.join(', ')}`);
-  const rescueMap = { Never: '', Rarely: 'Rescue นานๆ ครั้ง', Sometimes: 'Rescue 2–3×/wk', Often: 'Rescue ทุกวัน', Daily: 'Rescue >1×/day' };
+  const rescueMap = { Never: '', Rarely: 'Rescue นานๆ ครั้ง', Sometimes: 'Rescue 2–4 ครั้ง/สัปดาห์', Often: 'Rescue >4 ครั้ง/สัปดาห์', Daily: 'Rescue ทุกวัน' };
   if (ex.rescueMedUse && rescueMap[ex.rescueMedUse]) sParts.push(rescueMap[ex.rescueMedUse]);
   if ((ex.triggers || []).length) sParts.push(`Triggers: ${ex.triggers.join(', ')}`);
   if (adhLevel) sParts.push(`Adherence: ${adhMap[adhLevel] || adhLevel}`);
@@ -20143,7 +20161,8 @@ const calculateStats = (data) => {
 
   // อายุที่ไม่ใช่ตัวเลข (ไม่มี/นำเข้ามาไม่ครบ) ต้องถูกตัดออกจากค่าเฉลี่ย ไม่ใช่นับเป็น 0 หรือปล่อยให้
   // กลายเป็น NaN ทั้งค่า — ทั้งสองแบบทำให้ผลวิจัยผิดโดยไม่มีใครสังเกตเห็น (NaN ไม่ throw error)
-  const patientsWithAge = patients.filter(p => typeof p.age === 'number' && !isNaN(p.age) && p.age > 0);
+  // อายุคำนวณจากวันเกิดถ้ามี (ค่า age ที่เก็บไว้ไม่อัปเดต)
+  const patientsWithAge = patients.map(p => ({ ...p, age: getPatientAge(p) })).filter(p => typeof p.age === 'number' && !isNaN(p.age) && p.age > 0);
 
   const stats = {
     // Demographics
@@ -20177,7 +20196,8 @@ const calculateStats = (data) => {
   });
 
   // Adherence
-  const adherenceScores = visits.filter(v => v.adherence?.score != null).map(v => v.adherence.score);
+  // เฉพาะ visit ที่ประเมิน Adherence จริง — visit ที่ไม่ได้ประเมินมีค่าเริ่มต้น score 0 / Good ทำให้ค่าเฉลี่ยเพี้ยน
+  const adherenceScores = visits.filter(v => v.adherence?.score != null && v.adherence.assessed !== false).map(v => v.adherence.score);
   if (adherenceScores.length > 0) {
     const mean = adherenceScores.reduce((a, b) => a + b, 0) / adherenceScores.length;
     stats.meanAdherence = mean.toFixed(2);
@@ -20194,14 +20214,17 @@ const calculateStats = (data) => {
       latestVisitByPtStats[v.patientId] = v;
   });
   const totalExacerb = Object.values(latestVisitByPtStats).reduce((sum, v) => sum + (v.exacerbation?.countThisYear || 0), 0);
-  stats.exacerbationRate = patients.length > 0 ? (totalExacerb / patients.length).toFixed(2) : '—';
+  // หารด้วยผู้ป่วยที่มี visit เท่านั้น (ผู้ป่วยที่ไม่เคยมี visit ไม่มีข้อมูล exacerbation)
+  const ptsWithVisit = Object.keys(latestVisitByPtStats).length;
+  stats.exacerbationRate = ptsWithVisit > 0 ? (totalExacerb / ptsWithVisit).toFixed(2) : '—';
 
   // DRP
   const visitsWithDRP = visits.filter(v => v.drp?.noDRP === false);
   stats.drpPrevalence = visits.length > 0 ? ((visitsWithDRP.length / visits.length) * 100).toFixed(1) + '%' : '—';
 
   // Technique — ใช้ RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK ตัวกลาง (มี 'Acceptable' ครบ ไม่ตกหล่นเหมือน map แยกเดิม)
-  const techScores = visits.flatMap(v => (v.inhalerTechnique || []).map(t => RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK[t.overallScore] ?? 0));
+  // ข้ามอุปกรณ์ที่ยังไม่ได้ให้คะแนน (เดิมนับเป็น 0 = Poor ทำให้ค่าเฉลี่ยต่ำกว่าจริง และไม่ตรงกับ deIdentifyData ที่กรองทิ้ง)
+  const techScores = visits.flatMap(v => (v.inhalerTechnique || []).filter(t => t.overallScore in RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK).map(t => RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK[t.overallScore]));
   if (techScores.length > 0) {
     stats.meanTechniqueScore = (techScores.reduce((a, b) => a + b, 0) / techScores.length).toFixed(2);
   }
