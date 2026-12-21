@@ -51,5 +51,14 @@ function run(t) {
   t.ok('หืดที่ใช้ "Ventolin" (SABA พิมพ์เอง) อย่างเดียว ถูกตรวจพบว่าไม่มี controller', /SABA-only|without ICS/i.test(asthmaSabaFree));
   const asthmaOk = text(dDRP(visit(['Symbicort Turbuhaler', 'Ventolin']), patient('Asthma')));
   t.ok('หืดที่ใช้ Symbicort + Ventolin ไม่ถูกตรวจว่า SABA อย่างเดียว', !/SABA-only|without ICS/i.test(asthmaOk));
+
+  // ── รอบ 21/12: ผลข้างเคียงจากรอบก่อน + รูปแบบยาที่ไม่ใช่ยาพ่นสูด ──
+  t.ok('Salbutamol + Propranolol: ยังคงข้อความ "ห้ามใช้ร่วมกัน" หลังรวมกฎซ้ำ', T.checkInteractions([{ name: 'Salbutamol MDI 100 mcg/dose' }, { name: 'Propranolol 40 mg' }], {})[0].action.includes('⛔'));
+  const cc = (n) => T.classifyRespiratoryMed(n);
+  t.ok('สเปรย์พ่นจมูก (Beclomethasone/Fluticasone/Budesonide nasal) ไม่ใช่ ICS แบบสูด', !cc('Beclomethasone nasal spray').ICS && !cc('Fluticasone nasal spray').ICS && !cc('Budesonide nasal').ICS);
+  t.ok('Salbutamol เม็ด/น้ำ และ Terbutaline เม็ด ไม่ใช่ SABA แบบสูด', !cc('Salbutamol 2 mg tab').SABA && !cc('Salbutamol syrup').SABA && !cc('Terbutaline 2.5 mg tab').SABA);
+  t.ok('ยาพ่นสูดที่มีคำว่า MDI/nebule ยังจัดหมวดถูก', cc('Salbutamol MDI 100 mcg/dose').SABA && cc('Salbutamol nebule 2.5 mg').SABA);
+  t.ok('หืดที่ใช้ Ventolin + สเปรย์จมูกสเตียรอยด์ ยังถูกตรวจว่า SABA อย่างเดียว (ไม่มี controller สูด)', /SABA-only|without ICS/i.test(text(dDRP(visit(['Ventolin', 'Beclomethasone nasal spray']), patient('Asthma')))));
+  t.ok('หืดที่ใช้ Salbutamol เม็ดอย่างเดียว ไม่ถูกนับเป็นยาพ่น SABA', !/SABA-only/i.test(text(dDRP(visit(['Salbutamol 2 mg tab']), patient('Asthma')))));
 }
 module.exports = { run };

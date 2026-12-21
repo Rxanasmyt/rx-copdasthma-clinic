@@ -1165,6 +1165,11 @@ const classifyRespiratoryMed = (name) => {
     preset.category.split('/').forEach(part => { if (part in result) result[part] = true; });
   }
   const n = name.toLowerCase();
+  // ยาสเปรย์พ่นจมูก ยาเม็ด ยาน้ำ ไม่ใช่ยาพ่นสูด (เช่น Beclomethasone nasal, Salbutamol 2 mg tab) — ถ้านับเป็น ICS/SABA กฎ DRP
+  // ของหืดจะพลาด (หืดที่ใช้ Ventolin + สเปรย์จมูกสเตียรอยด์ถูกมองว่ามี ICS) และ KPI ยาควบคุมนับเกิน
+  const nonInhaled = /nasal|syrup|\btab(let)?s?\b|\boral\b|พ่นจมูก|ยาน้ำ|เม็ด/i.test(name)
+    && !/inhal|\bmdi\b|\bdpi\b|turbuhaler|accuhaler|ellipta|handihaler|respimat|breezhaler|nebul/i.test(name);
+  if (nonInhaled) return result;
   Object.keys(RESP_DRUG_KEYWORDS).forEach(cls => {
     if (RESP_DRUG_KEYWORDS[cls].some(k => n.includes(k))) result[cls] = true;
   });
@@ -1464,7 +1469,7 @@ const DDI_RULES = [
     with: ['salbutamol','budesonide/formoterol','fluticasone/salmeterol','umeclidinium/vilanterol','ipratropium/fenoterol'],
     severity: 'major',
     effect: 'Beta-blocker non-selective (Propranolol) บล็อก β2 → Bronchospasm รุนแรง และต้านฤทธิ์ SABA/LABA',
-    management: 'หลีกเลี่ยงการใช้ร่วมกัน ถ้าจำเป็นต้องใช้ beta-blocker เลือก Cardioselective BB (Atenolol/Metoprolol/Carvedilol) แทน' },
+    management: 'หลีกเลี่ยงการใช้ร่วมกัน ถ้าจำเป็นต้องใช้ beta-blocker เลือก Cardioselective BB (Atenolol/Metoprolol) — Carvedilol เป็น non-selective ไม่ควรใช้ทดแทน แทน' },
   { drugs: ['atenolol','metoprolol','carvedilol'],
     with: ['salbutamol','budesonide/formoterol','fluticasone/salmeterol','umeclidinium/vilanterol'],
     severity: 'moderate',
@@ -3930,6 +3935,10 @@ function checkInteractions(medications, patient) {
     const key = [String(a.drug1).toLowerCase(), String(a.drug2).toLowerCase()].sort().join('|');
     const cur = bestByPair.get(key);
     if (!cur || (sevRank[a.severity] || 0) > (sevRank[cur.severity] || 0)) bestByPair.set(key, a);
+    else if ((sevRank[a.severity] || 0) === (sevRank[cur.severity] || 0) && a.action && cur.action && !String(cur.action).includes(a.action)) {
+      // ความรุนแรงเท่ากัน คำแนะนำต่างกัน (เช่นกฎหนึ่งเขียน "ห้ามใช้ร่วมกัน" อีกกฎเขียน "หลีกเลี่ยง") — รวมคำแนะนำทั้งหมดไว้ ห้ามทิ้งข้อความที่เข้มกว่า
+      bestByPair.set(key, { ...cur, action: a.action.includes('⛔') ? `${a.action} • ${cur.action}` : `${cur.action} • ${a.action}` });
+    }
   });
   alerts.length = 0; bestByPair.forEach(a => alerts.push(a));
 
@@ -20224,7 +20233,7 @@ const calculateStats = (data) => {
 
   // Technique — ใช้ RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK ตัวกลาง (มี 'Acceptable' ครบ ไม่ตกหล่นเหมือน map แยกเดิม)
   // ข้ามอุปกรณ์ที่ยังไม่ได้ให้คะแนน (เดิมนับเป็น 0 = Poor ทำให้ค่าเฉลี่ยต่ำกว่าจริง และไม่ตรงกับ deIdentifyData ที่กรองทิ้ง)
-  const techScores = visits.flatMap(v => (v.inhalerTechnique || []).filter(t => t.overallScore in RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK).map(t => RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK[t.overallScore]));
+  const techScores = visits.flatMap(v => (v.inhalerTechnique || []).filter(t => t && Object.prototype.hasOwnProperty.call(RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK, t.overallScore)).map(t => RX_KPI_ENUMS.TECHNIQUE_SCORE_RANK[t.overallScore]));
   if (techScores.length > 0) {
     stats.meanTechniqueScore = (techScores.reduce((a, b) => a + b, 0) / techScores.length).toFixed(2);
   }
