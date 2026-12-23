@@ -31,7 +31,17 @@ function parseArgs(argv) {
 async function loadSourceData(db) {
   const snap = await db.collection('clinic').doc('main').get();
   if (!snap.exists) throw new Error('ไม่พบเอกสาร clinic/main — ตรวจสอบว่าเชื่อมต่อโปรเจกต์ Firebase ถูกต้อง');
-  return snap.data();
+  return unpackSource(snap.data());
+}
+
+// แอพบีบอัด visit/audit เก่าไว้ใน _packed (gzip + base64) เมื่อเอกสารใกล้เต็ม — ต้องคลายก่อนย้าย ไม่งั้นจะย้ายแค่ visit ล่าสุด
+function unpackSource(raw) {
+  if (!raw || !raw._packed) return raw;
+  const zlib = require('zlib');
+  const { _packed, ...rest } = raw;
+  const un = b64 => (b64 ? JSON.parse(zlib.gunzipSync(Buffer.from(b64, 'base64')).toString('utf8')) : []);
+  const join = (plain, old) => { const seen = new Set((plain || []).map(x => x.id)); return [...old.filter(x => !seen.has(x.id)), ...(plain || [])]; };
+  return { ...rest, visits: join(rest.visits, un(_packed.visits)), auditLog: join(rest.auditLog, un(_packed.auditLog)).sort((a, b) => (b.ts || 0) - (a.ts || 0)) };
 }
 
 async function writeDocs(db, docs, { commit }) {

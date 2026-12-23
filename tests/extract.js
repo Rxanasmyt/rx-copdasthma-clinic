@@ -85,7 +85,9 @@ function extractBlock(source, name) {
 
 // ดึงหลาย block พร้อมกัน แล้วต่อกันเป็นสตริงเดียว เรียงตามลำดับที่ขอ (สำคัญถ้า block หลังพึ่ง block ก่อน)
 function extractBlocks(source, names) {
-  return names.map(n => extractBlock(source, n)).join('\n\n');
+  // ฟังก์ชันวันที่พื้นฐานที่แทบทุก block เรียกใช้ — ใส่ให้เสมอ ไม่ต้องระบุในทุกไฟล์เทสต์
+  const base = ['isoLocal', 'todayISO'].filter(n => !names.includes(n));
+  return [...base, ...names].map(n => extractBlock(source, n)).join('\n\n');
 }
 
 module.exports = { readApp, extractBlock, extractBlocks, APP_PATH };
