@@ -2889,7 +2889,7 @@ function PatientPicker({ patients, value, onChange, autoFocus }) {
         <div className="rx-pop">
           {hits.length === 0 ? <div style={{ padding: '10px 14px', fontSize: 13, color: C.textMuted }}>ไม่พบผู้ป่วย</div>
             : hits.map((p, i) => (
-              <button key={p.id} type="button" className={'rx-pop-item' + (i === hi ? ' on' : '')} onMouseDown={e => e.preventDefault()} onMouseEnter={() => setHi(i)} onClick={() => take(p)}>
+              <button key={p.id} type="button" className={'rx-pop-item' + (i === hi ? ' on' : '')} onMouseDown={e => e.preventDefault()} onMouseMove={e => { if (e.movementX || e.movementY) setHi(i); }} onClick={() => take(p)}>
                 <span style={{ flex: 1 }}>{p.prefix}{p.firstName} {p.lastName}</span><span style={{ color: C.textMuted, fontSize: 12.5 }}>HN {p.hn}</span>
               </button>
             ))}
@@ -3092,6 +3092,23 @@ function appendAudit(data, entry) {
   // Keep only last 1000 entries
   const trimmed = [fullEntry, ...log].slice(0, 1000);
   return { ...data, auditLog: trimmed };
+}
+
+// ── หา visit ที่ถูกเก็บผิดแฟ้มจากบั๊กก่อน 28/12/2569 ──
+// audit log เก็บผู้ป่วยที่แสดงบนหน้าจอตอนบันทึก ถ้าไม่ตรงกับเจ้าของแฟ้มของ visit นั้น = บันทึกผิดคน (ตรวจได้เท่าที่ audit log ยังเก็บอยู่)
+function findMisfiledVisits(data) {
+  const log = data.auditLog || [];
+  const reviewed = new Set(log.filter(e => e.action === 'misfiled-reviewed').map(e => e.visitId));
+  const visitById = new Map((data.visits || []).map(v => [v.id, v]));
+  const patientById = new Map((data.patients || []).map(p => [p.id, p]));
+  const out = new Map();
+  log.forEach(e => {
+    if ((e.action !== 'create-visit' && e.action !== 'edit-visit') || !e.visitId || !e.patientId || reviewed.has(e.visitId)) return;
+    const visit = visitById.get(e.visitId);
+    if (!visit || visit.patientId === e.patientId || out.has(e.visitId)) return;
+    out.set(e.visitId, { visit, entry: e, storedFor: patientById.get(visit.patientId) || null, shownFor: patientById.get(e.patientId) || null });
+  });
+  return [...out.values()];
 }
 
 // ── หา field ที่เปลี่ยนไประหว่างแก้ไข visit — ใช้แปะในสรุป audit log ให้รู้ว่า "แก้อะไร" ไม่ใช่แค่ "แก้แล้ว" ──
@@ -12303,6 +12320,11 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
         return;
       }
     }
+    // ด่านสุดท้าย: ข้อมูลในฟอร์มต้องเป็นของผู้ป่วยที่แสดงอยู่บนหน้าจอเท่านั้น
+    if ((f.patientId && f.patientId !== patientId) || (isEditing && editingVisit.patientId !== patientId)) {
+      window.rxToast?.('ไม่ได้บันทึก: ข้อมูลในฟอร์มเป็นของผู้ป่วยคนละคนกับที่แสดงอยู่ กรุณาปิดฟอร์มแล้วเปิดใหม่', 'error', 8000);
+      return;
+    }
     setSaving(true);
     justSavedRef.current = true; // ปิด guard เพราะกำลังบันทึกจริง
     const risk = AppStore.calculateRisk(patient, f);
@@ -15391,6 +15413,13 @@ function QuickSearch({ data, navigate, isOpen, onClose, canEdit = true }) {
   const [query, setQuery] = qsState('');
   const [hovered, setHovered] = qsState(0);
   const inputRef = qsRef(null);
+  // เลือกแถวตามเมาส์เฉพาะเมื่อเมาส์ขยับจริง — รายการที่เพิ่งขึ้นมาใต้เมาส์ที่วางนิ่งอยู่จะยิง mouseenter เอง ทำให้พิมพ์ HN ตรงเป๊ะแล้วกด Enter ได้คนอื่น
+  const mouseAt = qsRef(null);
+  const hoverRow = (e, idx) => {
+    const at = e.clientX + ',' + e.clientY, moved = mouseAt.current !== null && mouseAt.current !== at;
+    mouseAt.current = at;
+    if (moved) setHovered(idx);
+  };
 
   // Reset on open
   qsEffect(() => {
@@ -15550,7 +15579,7 @@ function QuickSearch({ data, navigate, isOpen, onClose, canEdit = true }) {
                     return (
                       <button key={p.id}
                         onClick={() => openPatient(p)}
-                        onMouseEnter={() => setHovered(idx)}
+                        onMouseMove={e => hoverRow(e, idx)}
                         style={{
                           display: 'flex', alignItems: 'center', gap: 14, width: '100%',
                           padding: '12px 18px', border: 'none', cursor: 'pointer',
@@ -15616,7 +15645,7 @@ function QuickSearch({ data, navigate, isOpen, onClose, canEdit = true }) {
                     return (
                       <button key={c.id}
                         onClick={() => runItem({ type: 'cmd', data: c })}
-                        onMouseEnter={() => setHovered(idx)}
+                        onMouseMove={e => hoverRow(e, idx)}
                         style={{
                           display: 'flex', alignItems: 'center', gap: 12, width: '100%',
                           padding: '10px 18px', border: 'none', cursor: 'pointer',
@@ -22263,6 +22292,37 @@ function ClinicDayRosterCard({ data, onDataChange, todayStr, scheduledToday, cur
   );
 }
 
+// กล่องให้เภสัชกรตรวจ visit ที่อาจบันทึกผิดแฟ้ม — แสดงเฉพาะเมื่อพบ ไม่ย้ายหรือแก้ข้อมูลผู้ป่วยให้เอง
+function MisfiledVisitsNotice({ data, navigate, onDataChange, currentUser }) {
+  const list = useMemo(() => findMisfiledVisits(data), [data.auditLog, data.visits, data.patients]);
+  if (!list.length || !AppStore.canEditClinical(currentUser)) return null;
+  const nm = p => (p ? `${p.prefix || ''}${p.firstName || ''} ${p.lastName || ''} (HN ${p.hn || '-'})` : 'ผู้ป่วยที่ถูกลบไปแล้ว');
+  const done = (x) => {
+    if (!window.confirm('ยืนยันว่าตรวจรายการนี้แล้ว? รายการจะหายไปจากกล่องนี้ (ข้อมูล Visit ไม่เปลี่ยน)')) return;
+    onDataChange(appendAudit(data, { user: `${currentUser?.prefix || ''}${currentUser?.name || ''}`, action: 'misfiled-reviewed', patientId: x.visit.patientId, visitId: x.visit.id,
+      summary: `ตรวจแล้ว: Visit ${fmtDMY(x.visit.visitDate)} ที่อาจบันทึกผิดแฟ้ม` }));
+  };
+  return (
+    <section className="rx-card" role="alert" style={{ marginBottom: 20, padding: '18px 20px', borderColor: C.highBorder }}>
+      <h3 className="rx-h3" style={{ color: C.high }}>มี {list.length} Visit ที่อาจบันทึกผิดแฟ้มผู้ป่วย</h3>
+      <p style={{ fontSize: 14, color: C.textMuted, margin: '4px 0 12px', lineHeight: 1.6 }}>
+        เกิดจากบั๊กเดิมที่แก้แล้ว: เปลี่ยนผู้ป่วยขณะเปิดฟอร์มบันทึกค้างไว้ ตรวจกับเวชระเบียน ถ้าผิดแฟ้มให้บันทึกใหม่ในแฟ้มที่ถูก แล้วลบออกจากแฟ้มที่ผิด
+      </p>
+      {list.slice(0, 20).map(x => (
+        <div key={x.visit.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 14px', alignItems: 'center', padding: '10px 0', borderTop: `1px solid ${C.border}` }}>
+          <div style={{ flex: '1 1 320px', fontSize: 14, lineHeight: 1.6 }}>
+            <b>Visit {fmtDMY(x.visit.visitDate)}</b> · {x.entry.action === 'edit-visit' ? 'แก้ไข' : 'สร้าง'}เมื่อ {new Date(x.entry.ts).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })} โดย {x.entry.user || '-'}<br />
+            หน้าจอแสดง {nm(x.shownFor)} แต่เก็บไว้ในแฟ้มของ {nm(x.storedFor)}
+          </div>
+          {x.storedFor && <Btn size="sm" variant="ghost" onClick={() => navigate('history', x.storedFor.id)}>เปิดแฟ้มที่เก็บไว้</Btn>}
+          {x.shownFor && <Btn size="sm" variant="ghost" onClick={() => navigate('history', x.shownFor.id)}>เปิดแฟ้มที่แสดงบนจอ</Btn>}
+          <Btn size="sm" variant="accent" onClick={() => done(x)}>ตรวจแล้ว</Btn>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Dashboard({ data, navigate, onDataChange, currentUser }) {
   const pts = data.patients;
   const vis = data.visits;
@@ -22513,6 +22573,8 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
           <button onClick={() => navigate('telepharmacy')}><b><CountUp value={pendingTeleCount} /></b><span>รอโทรติดตาม</span></button>
         </div>
       </section>
+
+      <MisfiledVisitsNotice data={data} navigate={navigate} onDataChange={onDataChange} currentUser={currentUser} />
 
       {/* ── Today's Clinic ── */}
       {scheduledToday.length > 0 && (
@@ -23778,7 +23840,7 @@ function App() {
       setDrpFocusPtId(patientId); setView('drpTracker');
     } else {
       setView(target); setSelectedPtId(patientId);
-      if (target !== 'visit-form') setEditVisitId(null);
+      setEditVisitId(null);   // 'visit-form' ธรรมดา = สร้างใหม่เสมอ (แก้ไขใช้ 'visit-form-edit') เดิมค้าง visit ที่กำลังแก้ของคนก่อนหน้าไว้
       if (target !== 'telepharmacy') setTeleAddPtId(null);
       // ใช้ extra เป็นวันที่ prefill เฉพาะตอนเปิด "visit-form" (สร้างใหม่ ไม่ใช่แก้ไข) เท่านั้น — เช่น
       // จากฟีเจอร์ "บันทึกย้อนหลัง" ใน Dashboard ที่เลือกผู้ป่วย+วันที่ไว้ก่อนแล้วค่อยเปิดฟอร์ม ต้อง
@@ -23993,13 +24055,15 @@ function App() {
         return <PatientList data={data} onDataChange={handleDataChange} navigate={navigate} currentUser={currentUser} />;
       case 'history':
         return selectedPtId
-          ? <VisitHistory data={data} patientId={selectedPtId} navigate={navigate} currentUser={currentUser}
+          ? <VisitHistory key={selectedPtId} data={data} patientId={selectedPtId} navigate={navigate} currentUser={currentUser}
               onDataChange={handleDataChange}
               onEditVisit={(vid) => navigate('visit-form-edit', selectedPtId, vid)} />
           : <PatientList data={data} onDataChange={handleDataChange} navigate={navigate} currentUser={currentUser} />;
       case 'visit-form':
         return selectedPtId
-          ? <VisitForm data={data} patientId={selectedPtId}
+          /* key ผูกกับผู้ป่วย+visit: เปลี่ยนคนด้วย Ctrl+K ขณะเปิดฟอร์มค้างไว้ต้องได้ฟอร์มใหม่เสมอ เดิม React ใช้ฟอร์มเดิมต่อ หัวฟอร์มเป็นคนใหม่
+             แต่ข้อมูลข้างในยังเป็นของคนเก่า บันทึกแล้วไปลงแฟ้มคนเก่า (หรือทับ visit เก่าที่กำลังแก้อยู่) */
+          ? <VisitForm key={`${selectedPtId}_${editVisitId || 'new'}_${prefillVisitDate || ''}`} data={data} patientId={selectedPtId}
               editingVisit={editVisitId ? data.visits.find(v => v.id === editVisitId) : null}
               prefillVisitDate={prefillVisitDate}
               onSave={handleDataChange} navigate={navigate} currentUser={currentUser} />
