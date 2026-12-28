@@ -1,0 +1,24 @@
+/* โหมดฝึก: แถบด้านบนต้องเห็นตลอดเวลา แยกออกจากแอพจริงได้ในพริบตา */
+:root { --dm-h: 38px; }
+.dm-bar { position: fixed; z-index: 100000; top: 0; left: 0; right: 0; height: var(--dm-h); display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #FFC83D; color: #2B1D00; font: 600 14px/1 'Sarabun', sans-serif; }
+.dm-bar b { padding: 5px 10px; border-radius: 7px; background: #2B1D00; color: #FFC83D; white-space: nowrap; } .dm-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+.dm-bar select, .dm-bar button { height: 28px; padding: 0 10px; border: 1px solid rgba(43,29,0,.4); border-radius: 8px; background: #FFF3CC !important; color: #2B1D00 !important; font: 600 13px 'Sarabun', sans-serif; cursor: pointer; }
+.dm-bar :focus-visible { outline: 2px solid #2B1D00; outline-offset: 2px; }
+#root { box-sizing: border-box; padding-top: var(--dm-h); } #root > div:first-child:not(#rx-splash) { height: calc(100vh - var(--dm-h)) !important; height: calc(100dvh - var(--dm-h)) !important; }
+.rx-side { height: calc(100vh - var(--dm-h)) !important; height: calc(100dvh - var(--dm-h)) !important; } .rx-side.drawer { top: var(--dm-h) !important; }
+[style*="position: fixed"][style*="top: 16px"] { top: calc(var(--dm-h) + 12px) !important; } .rx-login-scroll { top: var(--dm-h) !important; height: auto !important; } .rx-modal-card { max-height: calc(100vh - var(--dm-h) * 2 - 12px) !important; }
+.dm-panel { position: fixed; z-index: 950; right: 18px; bottom: 18px; width: 316px; max-width: calc(100vw - 28px); border: 1px solid var(--c-border); border-radius: 16px; background: var(--c-surface); color: var(--c-text); box-shadow: 0 18px 44px -14px rgba(16,27,51,.45); font: 14px/1.55 'Sarabun', sans-serif; overflow: hidden; }
+.dm-panel:not(.open) { width: auto; } .dm-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 16px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; } .dm-head b { font-size: 15px; } .dm-head span { padding: 1px 9px; border-radius: 7px; background: #FFC83D; color: #2B1D00; font-weight: 700; } .dm-head i { margin-left: auto; font-style: normal; font-size: 13px; color: var(--c-textMuted); }
+.dm-list { list-style: none; max-height: min(56vh, 460px); overflow-y: auto; padding: 0 8px 10px; } .dm-list > li { border-radius: 11px; } .dm-list > li.cur { background: var(--c-bgAlt); padding-bottom: 10px; }
+.dm-t { position: relative; width: 100%; min-height: 38px; padding: 6px 10px 6px 38px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .dm-t::before { content: ''; position: absolute; left: 11px; top: 11px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--c-textLight); }
+.cur > .dm-t { font-weight: 700; } .ok > .dm-t { color: var(--c-textMuted); } .ok > .dm-t::before { content: '✓'; border-color: #0A7850; background: #0A7850; color: #fff; font: 700 11px/12px sans-serif; text-align: center; }
+.dm-list ul { padding: 0 12px 0 56px; } .dm-list ul li { margin-bottom: 4px; } .dm-go { margin: 6px 0 0 38px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: #2A5BE0; color: #fff; font: 600 13px 'Sarabun', sans-serif; cursor: pointer; }
+.rx-page-pad { padding-bottom: 96px !important; }
+/* จอกว้าง: บทฝึกเป็นแถบขวา เนื้อหาแอพหดหลบให้ ไม่มีปุ่มถูกบัง */
+@media (min-width: 1360px) {
+  .dm-docked #root { padding-right: 316px; }
+  .dm-panel.open { top: var(--dm-h); right: 0; bottom: 0; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; } .dm-panel.open .dm-list { max-height: calc(100vh - var(--dm-h) - 54px); }
+}
+@media (max-width: 900px) { .dm-panel { right: 14px; bottom: 96px; } .dm-bar { gap: 8px; padding: 0 10px; } }
+@media (max-width: 520px) { .dm-bar span { font-size: 12px; white-space: normal; line-height: 1.2; } .dm-bar select { max-width: 96px; } }
+@media print { .dm-bar, .dm-panel { display: none; } }

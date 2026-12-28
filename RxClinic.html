@@ -969,6 +969,7 @@
   }
   @media (max-width: 640px) { .rx-btn.s-sm { min-height: 40px; } .rx-mini-btn { width: 40px; height: 40px; } .rx-pagehead h2, .rx-pt-name h2 { font-size: 22px; } .rx-modal-card input, .rx-modal-card select, .rx-modal-card textarea, #main-scroll input, #main-scroll select, #main-scroll textarea { font-size: 16px !important; } }
 
+  .rx-demo-link { display: block; width: fit-content; margin: 12px auto 0; padding: 6px 4px; font-size: 13.5px; font-weight: 600; color: #FFD9C9; text-underline-offset: 4px; }
   .rx-top-search { margin-right: auto; }
   .rx-top-ic em { top: 1px; right: auto; left: 21px; }
   .rx-hide-m { display: inline-flex; }
@@ -5825,6 +5826,8 @@ function ProfileSetup({ firebaseUser, data, onDataChange, onProfileCreated }) {
   );
 }
 
+// หน้าโหมดฝึก /demo/ มีเฉพาะบนเว็บที่ deploy แล้ว และไม่ต้องแสดงลิงก์ในหน้าโหมดฝึกเอง
+const DEMO_LINK = typeof location !== 'undefined' && location.protocol === 'https:' && !window.__RX_DEMO;
 function LoginScreen({ syncStatus }) {
   const [email,    setEmail]    = stState('');
   const [password, setPassword] = stState('');
@@ -5983,6 +5986,7 @@ function LoginScreen({ syncStatus }) {
         โรงพยาบาลกรงปินัง · งานเภสัชกรรม จ.ยะลา
       </p>
       <button className="rx-brand-btn" onClick={() => setShowHelp(true)}>📖 คู่มือการใช้งานฉบับสมบูรณ์ ›</button>
+      {DEMO_LINK && <a className="rx-demo-link" href="demo/" target="_blank" rel="noopener">ทดลองใช้ในโหมดฝึก (ข้อมูลสมมติ ไม่ต้องล็อกอิน)</a>}
     </div>
   );
 
@@ -24290,6 +24294,7 @@ function App() {
                 { icon: isDark ? 'sun' : 'moon', label: isDark ? 'ใช้โหมดสว่าง' : 'ใช้โหมดมืด', run: () => { window.rxToggleTheme?.(); setThemeTick(t => t + 1); } },
                 { icon: 'refresh', label: 'ดึงข้อมูลล่าสุด', run: handleRefresh },
                 ...(isMobile ? [] : [{ icon: 'keyboard', label: 'คีย์ลัด', run: () => setShowKbHelp(true) }]),
+                DEMO_LINK && { icon: 'book', label: 'โหมดฝึกใช้งาน', hint: 'ข้อมูลสมมติ เปิดแท็บใหม่', run: () => window.open('demo/', '_blank') },
                 { icon: 'logout', label: 'ออกจากระบบ', tone: 'bad', run: handleLogout },
               ]} />
             {!isMobile && <button className="rx-top-ic" onClick={handleLogout} aria-label="ออกจากระบบ" title="ออกจากระบบ"><RxIcon name="logout" size={19} /></button>}
