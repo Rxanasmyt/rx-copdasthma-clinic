@@ -2817,7 +2817,7 @@ function Select({ value, onChange, options, placeholder, style: extra, disabled 
 }
 
 // ── ChipSelect: ตัวเลือกไม่กี่ข้อ แตะครั้งเดียวจบ (แทน dropdown ที่ต้องแตะสองครั้ง) ลูกศรซ้ายขวาเปลี่ยนค่าได้ ──
-function ChipSelect({ value, onChange, options, label }) {
+function ChipSelect({ value, onChange, options, label, allowClear }) {
   const move = (e, i) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
@@ -2833,7 +2833,7 @@ function ChipSelect({ value, onChange, options, label }) {
         const on = o.value === value;
         return (
           <button key={o.value} type="button" role="radio" aria-checked={on} tabIndex={on || (!hasValue && i === 0) ? 0 : -1}
-            onClick={() => onChange(o.value)} onKeyDown={e => move(e, i)} className={'rx-chip' + (on ? ' on' : '')} data-tone={o.tone || ''}>
+            onClick={() => onChange(on && allowClear ? '' : o.value)} onKeyDown={e => move(e, i)} className={'rx-chip' + (on ? ' on' : '')} data-tone={o.tone || ''}>
             <span>{o.label}</span>{o.hint && <small>{o.hint}</small>}
           </button>
         );
@@ -4374,7 +4374,7 @@ function VaccinationStatus({ patient, compact }) {
         {items.map((it, i) => {
           const c = { done: C.low, current: C.low, overdue: C.medium, none: C.textMuted }[it.status];
           return (
-            <span key={i} title={`${it.label}: ${it.date || 'ยังไม่ได้ฉีด'}`} style={{
+            <span key={i} title={`${it.label}: ${fmtDMY(it.date) || 'ยังไม่ได้ฉีด'}`} style={{
               fontSize: 12, padding: '1px 6px', borderRadius: 4,
               background: `${tint(c,'15')}`, color: c, fontWeight: 600,
             }}>
@@ -4903,8 +4903,8 @@ function autoPharmacistNote(visit, patient) {
   const exYear = Number(ex.countThisYear) || 0;
 
   const lines = [];
-  lines.push(`[Telepharmacy] ${today}${pharm ? ' | ' + pharm : ''}`);
-  lines.push(`Pt: ${name}${patient.hn ? ' HN ' + patient.hn : ''}, ${patient.age || '?'} ปี | Dx: ${dxLabel}`);
+  lines.push(`[Telepharmacy] ${fmtDMY(today)}${pharm ? ' | ' + pharm : ''}`);
+  lines.push(`Pt: ${name}${patient.hn ? ' HN ' + patient.hn : ''}, ${AppStore.getPatientAge(patient) ?? '?'} ปี | Dx: ${dxLabel}`);
   if (meds.length) lines.push(`Rx: ${meds.map(m => m.name + (m.dose ? ' ' + m.dose : '')).join('; ')}`);
 
   const issues = [];
@@ -5319,15 +5319,17 @@ const RxAI = (() => {
     const todayStr = todayISO();
     analyses.forEach(({patient, a}) => {
       const lv = latestVisitOf(patient.id);
-      if (lv?.adherence?.level) { adhDenom++; if (lv.adherence.level === 'Good') adhGood++; }
+      if (lv?.adherence?.level && lv.adherence.assessed !== false) { adhDenom++; if (lv.adherence.level === 'Good') adhGood++; }   // ยังไม่ประเมินมีค่าเริ่มต้นเป็น Good ห้ามนับ
       const techs = (lv?.inhalerTechnique || []);
       if (techs.length) { techDenom++; if (techs.every(t => t.overallScore !== 'Poor')) techGood++; }
-      if ((typeof detectDRP==='function' ? detectDRP(lv, patient) : []).length) drpOpen++;
+      const tracker = data.drpTracker || {};   // ปิดแล้วใน DRP Tracker ไม่นับว่ายังรอแก้
+      if ((typeof detectDRP==='function' ? detectDRP(lv, patient) : []).some(d => tracker[drpEntryId(lv.id, d.code, d.problemEn)]?.status !== 'resolved')) drpOpen++;
       const act = lv?.assessments?.act;
       if (act?.allAnswered) { actDenom++; if (act.score >= 20) actControlled++; }
       if (patient.smokingStatus === 'Current') smokers++;
       if (patient.riskLevel === 'High' && a.daysSinceLast != null && a.daysSinceLast > 30) highRiskOverdue++;
     });
+    patients.forEach(p => { if (p.riskLevel === 'High' && !(visitsByPt.get(p.id) || []).length) highRiskOverdue++; });   // เสี่ยงสูงที่ยังไม่เคยมาก็ต้องตาม (นับเหมือนแถบบนของ Dashboard)
     const pct = (n,d) => d ? Math.round(n/d*100) : 0;
     out.kpis = {
       adherenceGoodPct: pct(adhGood, adhDenom),
@@ -7005,6 +7007,13 @@ function downloadExcel(filename, headers, rows) {
   window.XLSX.writeFile(wb, filename.replace(/\.csv$/, '.xlsx'));
 }
 
+// countThisYear = จำนวนครั้งใน 12 เดือนที่ผู้ป่วยเล่าในแต่ละ visit ไม่ใช่เหตุการณ์ใหม่ของ visit นั้น — รวมหลาย visit ของคนเดียวกันไม่ได้ ใช้ visit ล่าสุดของแต่ละคนในช่วงนั้น
+function sumExacerbations(visits) {
+  const last = {};
+  (visits || []).forEach(v => { if (v.visitDate && (!last[v.patientId] || v.visitDate >= last[v.patientId].visitDate)) last[v.patientId] = v; });
+  return Object.values(last).reduce((n, v) => n + (Number(v.exacerbation?.countThisYear) || 0), 0);
+}
+
 // ── Export: ทะเบียนผู้ป่วย ────────────────────────────
 function exportPatients(patients) {
   downloadExcel(
@@ -7013,7 +7022,7 @@ function exportPatients(patients) {
      'Asthma Control','โรคร่วม','เบอร์โทร','สิทธิ์','ความเสี่ยง','ปัจจัยเสี่ยง','วันที่ลงทะเบียน'],
     patients.map(p => [
       p.hn, p.prefix, p.firstName, p.lastName,
-      p.age, p.gender === 'M' ? 'ชาย' : 'หญิง',
+      AppStore.getPatientAge(p) ?? '', p.gender === 'M' ? 'ชาย' : 'หญิง',
       p.diagnosis, p.goldGrade || '', p.asthmaControl || '',
       (p.comorbidities || []).join('; '), p.phone, p.insurance,
       p.riskLevel || 'Low', (p.riskFlags || []).join('; '), p.createdAt,
@@ -7066,7 +7075,7 @@ function buildPatientSyncRow(patient) {
   const vac = patient.vaccinations || {};
   return [
     patient.id, patient.hn || '', patient.nationalId || '', patient.prefix || '', patient.firstName || '', patient.lastName || '',
-    patient.age ?? '', patient.gender === 'M' ? 'ชาย' : 'หญิง', patient.dateOfBirth || '',
+    AppStore.getPatientAge(patient) ?? '', patient.gender === 'M' ? 'ชาย' : 'หญิง', patient.dateOfBirth || '',
     patient.diagnosis || '', patient.goldGrade || '', patient.asthmaControl || '',
     (patient.comorbidities || []).join('; '), patient.phone || '', patient.address || '', patient.insurance || '',
     (patient.allergies || []).join('; '), patient.allergyDetail || '',
@@ -7090,7 +7099,7 @@ function buildVisitSyncRow(visit, patient) {
   return [
     visit.id, visit.visitDate,
     patient?.hn || '', patient ? `${patient.prefix}${patient.firstName} ${patient.lastName}` : '',
-    patient?.age ?? '', patient?.diagnosis || '', visit.riskLevel || '',
+    (patient ? AppStore.getPatientAge(patient) : null) ?? '', patient?.diagnosis || '', visit.riskLevel || '',
     visit.chiefComplaint || '',
     ex.countThisYear ?? 0, ex.hospitalized ? 'ใช่' : 'ไม่', ex.erVisit ? 'ใช่' : 'ไม่',
     ex.severity || '', (ex.triggers || []).join('; '), ex.rescueMedUse || '',
@@ -7510,7 +7519,7 @@ function printMonthlyReport(data, yearMonth) {
   const hR = data.patients.filter(p => p.riskLevel==='High').length;
   const mR = data.patients.filter(p => p.riskLevel==='Medium').length;
   const lR = data.patients.filter(p => !p.riskLevel||p.riskLevel==='Low').length;
-  const exTotal = mVis.reduce((s,v) => s+(v.exacerbation?.countThisYear||0),0);
+  const exTotal = sumExacerbations(mVis);
   const hospC   = mVis.filter(v => v.exacerbation?.hospitalized).length;
   const poorAdh = mVis.filter(v => v.adherence?.level==='Poor').length;
   const poorTch = mVis.filter(v => (v.inhalerTechnique||[]).some(t=>t.overallScore==='Poor')).length;
@@ -7588,9 +7597,9 @@ function sanitizeRestoredData(p, fallbackUsers) {
   };
 }
 
-function ExportSection({ data, onDataChange, onForceBackup, onLoadBackupSlots }) {
+function ExportSection({ data, onDataChange, onForceBackup, onLoadBackupSlots, canEdit = true }) {
   const [selPt,      setSelPt]      = React.useState('');
-  const [selMonth,   setSelMonth]   = React.useState(new Date().toISOString().slice(0,7));
+  const [selMonth,   setSelMonth]   = React.useState(todayISO().slice(0, 7));
   const [selQYear,   setSelQYear]   = React.useState(new Date().getFullYear());
   const [selQuarter, setSelQuarter] = React.useState(Math.ceil((new Date().getMonth()+1)/3));
   const [restoreInfo, setRestoreInfo] = React.useState(null);
@@ -7897,7 +7906,7 @@ function ExportSection({ data, onDataChange, onForceBackup, onLoadBackupSlots })
                 window.rxToast?.(ok ? '✅ สำรองข้อมูล Cloud สำเร็จ' : '❌ สำรองข้อมูลไม่สำเร็จ', ok ? 'success' : 'error');
               }} disabled={backupBusy}>{backupBusy ? '⏳ กำลังสำรอง...' : '☁️ สำรอง Cloud ทันที'}</Btn>
               <input ref={fileRef} type="file" accept="application/json,.json" onChange={onFilePick} style={{ display: 'none' }} />
-              <Btn size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>📂 กู้คืนจากไฟล์ JSON</Btn>
+              {canEdit && <Btn size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>📂 กู้คืนจากไฟล์ JSON</Btn>}
               {onLoadBackupSlots && (
                 <Btn size="sm" variant="ghost" onClick={async () => {
                   setBackupBusy(true);
@@ -7923,7 +7932,7 @@ function ExportSection({ data, onDataChange, onForceBackup, onLoadBackupSlots })
                       <strong>{new Date(s.backupAt).toLocaleString('th-TH')}</strong>
                       <span style={{ color: C.textMuted, marginLeft: 8 }}>โดย {s.editedBy || '—'} · {(s.data?.patients||[]).length} ผู้ป่วย · {(s.data?.visits||[]).length} visits</span>
                     </div>
-                    <Btn size="sm" variant="ghost" onClick={() => setRestoreSlotInfo(s)}>กู้คืน</Btn>
+                    {canEdit && <Btn size="sm" variant="ghost" onClick={() => setRestoreSlotInfo(s)}>กู้คืน</Btn>}
                   </div>
                 ))}
                 <Btn size="sm" variant="ghost" onClick={() => setBackupSlots(null)} style={{ marginTop: 4 }}>ปิด</Btn>
@@ -8184,7 +8193,7 @@ function printQuarterlyReport(data, year, quarter) {
 
   const uniqPts   = [...new Set(vis.map(v => v.patientId))].length;
   const highRisk  = pts.filter(p => p.riskLevel === 'High').length;
-  const exTotal   = vis.reduce((s,v) => s+(v.exacerbation?.countThisYear||0),0);
+  const exTotal   = sumExacerbations(vis);
   const hospCount = vis.filter(v => v.exacerbation?.hospitalized).length;
   const poorAdh   = vis.filter(v => v.adherence?.level==='Poor').length;
   const teleSucc  = tel.filter(t => t.status==='Success').length;
@@ -8923,10 +8932,10 @@ function PatientForm({ patient, onSave, onClose, initialHN = '' }) {
 // ── SmartAlertBanner ─────────────────────────────────
 function SmartAlertBanner({ data, navigate }) {
   const [expanded, setExpanded] = pvState(false);
-  const today = new Date();
+  const today = todayISO();
   const daysDiff = (dateStr) => {
     if (!dateStr) return 9999;
-    return Math.floor((today - new Date(dateStr)) / 86400000);
+    return Math.floor((new Date(today) - new Date(dateStr)) / 86400000);   // นับเป็นวันปฏิทิน ไม่ขึ้นกับว่าเปิดดูกี่โมง
   };
 
   // Build alert items — เดิม forEach + filter+sort ต่อผู้ป่วยหนึ่งคนต่อหนึ่งรอบ ไม่ได้ memo เลย
@@ -9237,9 +9246,15 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
   const [sortAsc, setSortAsc]   = pvState(true);
   const [addOpen, setAddOpen]   = pvState(false);
   const [newHN, setNewHN]       = pvState('');
+  const addOpenRef = React.useRef(false);
+  addOpenRef.current = addOpen;
   // มาจาก Ctrl+K "เพิ่มผู้ป่วยใหม่ HN ..." — ทั้งกรณีเพิ่งเข้าหน้านี้ และกรณีเปิดหน้านี้ค้างอยู่แล้ว
   pvEffect(() => {
-    const open = () => { if (window._rxIntent === 'patient-new') { window._rxIntent = null; setAddOpen(true); } if (window._rxNewPatientHN) { setNewHN(window._rxNewPatientHN); window._rxNewPatientHN = null; setAddOpen(true); } };
+    const open = () => { if (window._rxIntent === 'patient-new') { window._rxIntent = null; setAddOpen(true); } if (window._rxNewPatientHN) {
+      const hn = window._rxNewPatientHN; window._rxNewPatientHN = null;
+      if (addOpenRef.current) { window.rxToast?.('มีฟอร์มผู้ป่วยใหม่เปิดค้างอยู่ บันทึกหรือปิดก่อน แล้วค้นหา HN อีกครั้ง', 'warning'); return; }
+      setNewHN(hn); setAddOpen(true);
+    } };
     open();
     window.addEventListener('rx-new-patient', open); window.addEventListener('rx-intent', open);
     return () => { window.removeEventListener('rx-new-patient', open); window.removeEventListener('rx-intent', open); };
@@ -9438,7 +9453,7 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
       render: p => (
         <div style={{ minWidth: 170 }}>
           <div style={{ fontWeight: 600, fontSize: 14.5, color: C.text }}>{p.prefix}{p.firstName} {p.lastName}</div>
-          <div style={{ fontSize: 12, color: C.textMuted }}>อายุ {p.age} ปี · {p.gender === 'M' ? 'ชาย' : 'หญิง'}</div>
+          <div style={{ fontSize: 12, color: C.textMuted }}>อายุ {AppStore.getPatientAge(p) ?? '—'} ปี · {p.gender === 'M' ? 'ชาย' : 'หญิง'}</div>
         </div>
       ),
     },
@@ -9737,7 +9752,7 @@ function PatientTimeline({ patient, visits, telepharmacy, onViewVisit }) {
     visits.forEach(v => {
       const hasExacerb = v.exacerbation?.hospitalized || v.exacerbation?.erVisit;
       list.push({
-        type: 'visit', date: v.visitDate, sortKey: v.visitDate + 'C', data: v,
+        type: 'visit', date: v.visitDate, sortKey: v.visitDate + 'C', data: v, alarm: !!hasExacerb,
         icon: hasExacerb ? '🚨' : '📋',
         color: hasExacerb ? C.high : C.primaryLight,
         title: hasExacerb ? 'Visit — มีอาการกำเริบ' : 'Visit บริบาลเภสัชกรรม',
@@ -9783,8 +9798,8 @@ function PatientTimeline({ patient, visits, telepharmacy, onViewVisit }) {
             }}><RxGlyph icon={it.icon} size={19} /></div>
             <div onClick={() => it.type === 'visit' && onViewVisit && onViewVisit(it.data.id)} style={{
               flex: 1, marginBottom: 14, padding: '10px 14px', borderRadius: 10,
-              background: it.type === 'exacerb' || (it.type === 'visit' && it.color === '#DC2626') ? C.highBg : C.bgAlt,
-              border: `1px solid ${it.type === 'exacerb' || (it.type === 'visit' && it.color === '#DC2626') ? '#FECACA' : C.border}`,
+              background: it.type === 'exacerb' || it.alarm ? C.highBg : C.bgAlt,
+              border: `1px solid ${it.type === 'exacerb' || it.alarm ? C.highBorder : C.border}`,
               cursor: it.type === 'visit' ? 'pointer' : 'default',
             }} className={it.type === 'visit' ? 'rx-kpi-row-click' : ''}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 3 }}>
@@ -10343,7 +10358,7 @@ function VisitHistory({ data, patientId, navigate, onEditVisit, currentUser, onD
         <button className="rx-mini-btn" onClick={() => navigate('patients')} aria-label="กลับไปทะเบียนผู้ป่วย" title="กลับไปทะเบียนผู้ป่วย"><RxIcon name="chevL" size={20} /></button>
         <div className="rx-pt-name">
           <h2>{patient.prefix}{patient.firstName} {patient.lastName} <DiagBadge diagnosis={patient.diagnosis} /><RiskBadge level={patient.riskLevel || 'Low'} /></h2>
-          <p>HN {patient.hn} · อายุ {patient.age} ปี · {patient.insurance}</p>
+          <p>HN {patient.hn} · อายุ {AppStore.getPatientAge(patient) ?? '—'} ปี · {patient.insurance}</p>
         </div>
         <div className="rx-pt-act">
           {canEdit && <Btn size="sm" variant="primary" onClick={() => navigate('visit-form', patientId)}><RxIcon name="plus" size={15} />บันทึกการเยี่ยมใหม่</Btn>}
@@ -12423,7 +12438,7 @@ function VisitForm({ data, patientId, editingVisit, prefillVisitDate, onSave, on
           <div style={{ fontSize: 13, fontWeight: 700, color: C.primary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {isEditing ? 'แก้ไข Visit' : 'บันทึกการบริบาล'} — {patient.prefix}{patient.firstName} {patient.lastName}
           </div>
-          <div style={{ fontSize: 12, color: C.textMuted }}>HN: {patient.hn} · อายุ {patient.age} ปี{isEditing ? ` · ${fmtDMY(editingVisit.visitDate)}` : ''}</div>
+          <div style={{ fontSize: 12, color: C.textMuted }}>HN: {patient.hn} · อายุ {AppStore.getPatientAge(patient) ?? '—'} ปี{isEditing ? ` · ${fmtDMY(editingVisit.visitDate)}` : ''}</div>
         </div>
         <span className="rx-hide-m"><DiagBadge diagnosis={patient.diagnosis} /></span>
         <span className="rx-hide-m"><RiskBadge level={f.riskLevel} /></span>
@@ -13351,7 +13366,7 @@ function RiskScreeningView({ data, navigate }) {
                     )}
                   </div>
                   <div style={{ fontSize: 12.5, color: C.textMuted, marginBottom: 6 }}>
-                    HN: {p.hn} · อายุ {p.age} ปี · {p.phone}
+                    HN: {p.hn} · อายุ {AppStore.getPatientAge(p) ?? '—'} ปี · {p.phone}
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                     {(p.riskFlags || []).map((f, i) => (
@@ -13650,7 +13665,7 @@ function DRPTrackerRow({ entry, onSave, navigate, users, canEdit = true, current
             <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} disabled={!canEdit}
               style={{ width: '100%', padding: '8px 10px', borderRadius: 7, border: `1px solid ${C.border}`, fontSize: 13, fontFamily: 'inherit', resize: 'vertical', background: canEdit ? C.surface : C.bgAlt }} />
           </div>
-          {entry.dateResolved && <div style={{ fontSize: 12, color: C.textMuted }}>ปิดเมื่อ {entry.dateResolved} โดย {entry.resolvedBy || '—'}</div>}
+          {entry.dateResolved && <div style={{ fontSize: 12, color: C.textMuted }}>ปิดเมื่อ {fmtDMY(entry.dateResolved)} โดย {entry.resolvedBy || '—'}</div>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <Btn size="sm" variant="ghost" onClick={() => navigate?.('history', entry.patientId)}>ดูประวัติผู้ป่วย →</Btn>
             {canEdit && <Btn size="sm" variant="primary" onClick={save}>💾 บันทึก</Btn>}
@@ -13798,6 +13813,12 @@ function DRPTrackerView({ data, onDataChange, navigate, currentUser, initPatient
 // ระหว่างคุยโทรศัพท์กับผู้ป่วยจริง) หายหมดโดยไม่มีการเตือนใดๆ — ย้ายออกมาเป็น top-level function
 // ที่มี reference คงที่ตลอด แก้ปัญหานี้ได้ทันทีโดยไม่ต้องแตะ logic ข้างในเลย
 
+// ส่งแถว Telepharmacy ที่เพิ่งบันทึกไป Google Sheet (เดิมไม่มีจุดไหนเรียกเลย ชีต Telepharmacy จึงอัปเดตเฉพาะตอนกดซิงค์ทั้งหมด)
+function syncTeleToSheet(data, recs) {
+  if (!window.buildTelepharmacySyncRow || !window.syncRowsToSheet || !recs.length) return;
+  const byId = new Map((data.patients || []).map(p => [p.id, p]));
+  window.syncRowsToSheet(data.sheetSyncConfig, 'telepharmacy', recs.map(r => window.buildTelepharmacySyncRow(r, byId.get(r.patientId))));
+}
 const TELE_DATE_CHIPS = [{ l: 'พรุ่งนี้', d: 1 }, { l: '+1 สัปดาห์', d: 7 }, { l: '+2 สัปดาห์', d: 14 }, { l: '+1 เดือน', m: 1 }];
 function TelepharmacySchedForm({ data, onDataChange, preselPt, onClose }) {
   const [sf, setSf] = trState({ patientId: preselPt, scheduledDate: '', pharmacistNote: '' });
@@ -13810,6 +13831,7 @@ function TelepharmacySchedForm({ data, onDataChange, preselPt, onClose }) {
       onDataChange({ ...data,
         telepharmacy: data.telepharmacy.map(t => t.id === dup.id ? { ...t, scheduledDate: sf.scheduledDate, pharmacistNote: sf.pharmacistNote || t.pharmacistNote } : t),
         patients: data.patients.map(p => p.id === sf.patientId ? { ...p, nextTelepharmacy: sf.scheduledDate } : p) });
+      syncTeleToSheet(data, [{ ...dup, scheduledDate: sf.scheduledDate, pharmacistNote: sf.pharmacistNote || dup.pharmacistNote }]);
       window.rxToast?.(`เลื่อนนัดโทรเดิมเป็นวันที่ ${fmtDMY(sf.scheduledDate)}`, 'success');
       onClose();
       return;
@@ -13824,6 +13846,7 @@ function TelepharmacySchedForm({ data, onDataChange, preselPt, onClose }) {
     const updPt = data.patients.map(p => p.id === sf.patientId
       ? { ...p, nextTelepharmacy: sf.scheduledDate } : p);
     onDataChange({ ...data, telepharmacy: [...data.telepharmacy, rec], patients: updPt });
+    syncTeleToSheet(data, [rec]);
     onClose();
   };
   return (
@@ -13881,6 +13904,7 @@ function TelepharmacyBatchSchedForm({ data, onDataChange, onClose }) {
     }));
     const updPts = data.patients.map(p => selected.includes(p.id) ? { ...p, nextTelepharmacy: batchDate } : p);
     onDataChange({ ...data, telepharmacy: [...data.telepharmacy, ...newRecs], patients: updPts });
+    syncTeleToSheet(data, newRecs);
     onClose();
   };
   return (
@@ -13988,13 +14012,25 @@ function TelepharmacyRecordForm({ data, onDataChange, selectedId, onClose }) {
     const finalDuration = timerRunning ? elapsed : (rf.callDuration || elapsed);
     const updated = data.telepharmacy.map(t => t.id === selectedId ? { ...t, ...rf, callDuration: finalDuration } : t);
     // "นัดติดตามครั้งถัดไป" ต้องกลายเป็นนัดรอโทรจริง — เดิมเก็บเป็นข้อความเฉยๆ ถึงวันแล้วไม่ขึ้นที่ไหนเลย
-    const wantsNext = rf.status === 'Success' && rf.nextFollowup && rf.nextFollowup > (rf.actualDate || today) && rf.nextFollowup !== initialRf.nextFollowup
-      && !updated.some(t => t.id !== selectedId && t.patientId === rec.patientId && t.status === 'Pending');
-    const nextRec = wantsNext ? [{ id: AppStore.generateId(), patientId: rec.patientId, scheduledDate: rf.nextFollowup, actualDate: null, callTime: null, status: 'Pending',
-      symptoms: '', exacerbation: false, rescueUse: '', medicationProblems: '', counseling: '', nextFollowup: null, pharmacistNote: rf.counseling ? `ติดตามต่อจากครั้งก่อน: ${rf.counseling}` : 'ติดตามต่อจากการโทรครั้งก่อน' }] : [];
-    onDataChange({ ...data, telepharmacy: [...updated, ...nextRec],
-      patients: wantsNext ? data.patients.map(p => p.id === rec.patientId ? { ...p, nextTelepharmacy: rf.nextFollowup } : p) : data.patients });
-    if (wantsNext) window.rxToast?.(`สร้างนัดโทรครั้งถัดไปวันที่ ${fmtDMY(rf.nextFollowup)} แล้ว`, 'info');
+    const nextDate = rf.status === 'Success' && rf.nextFollowup > (rf.actualDate || today) && rf.nextFollowup !== initialRf.nextFollowup ? rf.nextFollowup : null;
+    const waiting = nextDate ? updated.find(t => t.id !== selectedId && t.patientId === rec.patientId && t.status === 'Pending') : null;
+    const mine = waiting && initialRf.nextFollowup && waiting.scheduledDate === initialRf.nextFollowup;   // นัดที่ระบบสร้างจากบันทึกนี้ก่อนหน้า
+    let touched = [updated.find(t => t.id === selectedId)], tele = updated;
+    if (nextDate && !waiting) {
+      const next = { id: AppStore.generateId(), patientId: rec.patientId, scheduledDate: nextDate, actualDate: null, callTime: null, status: 'Pending',
+        symptoms: '', exacerbation: false, rescueUse: '', medicationProblems: '', counseling: '', nextFollowup: null, pharmacistNote: rf.counseling ? `ติดตามต่อจากครั้งก่อน: ${rf.counseling}` : 'ติดตามต่อจากการโทรครั้งก่อน' };
+      tele = [...updated, next]; touched.push(next);
+      window.rxToast?.(`สร้างนัดโทรครั้งถัดไปวันที่ ${fmtDMY(nextDate)} แล้ว`, 'info');
+    } else if (mine) {
+      const moved = { ...waiting, scheduledDate: nextDate };
+      tele = updated.map(t => t.id === waiting.id ? moved : t); touched.push(moved);
+      window.rxToast?.(`เลื่อนนัดโทรครั้งถัดไปเป็นวันที่ ${fmtDMY(nextDate)} แล้ว`, 'info');
+    } else if (waiting && waiting.scheduledDate !== nextDate) {
+      window.rxToast?.(`ผู้ป่วยมีนัดรอโทรวันที่ ${fmtDMY(waiting.scheduledDate)} อยู่แล้ว จึงไม่ได้สร้างนัดใหม่ ถ้าต้องการเปลี่ยนวันให้เลื่อนนัดนั้น`, 'warning', 7000);
+    }
+    const setNext = nextDate && (!waiting || mine);
+    onDataChange({ ...data, telepharmacy: tele, patients: setNext ? data.patients.map(p => p.id === rec.patientId ? { ...p, nextTelepharmacy: nextDate } : p) : data.patients });
+    syncTeleToSheet(data, touched);
     onClose();
     const statusTh = rf.status === 'Success' ? 'โทรสำเร็จ' : rf.status === 'No Answer' ? 'ไม่รับสาย' : rf.status || 'บันทึก';
     window.rxToast?.(`บันทึกผลการโทร: ${statusTh}`, rf.status === 'Success' ? 'success' : 'info');
@@ -14082,7 +14118,7 @@ function TelepharmacyRecordForm({ data, onDataChange, selectedId, onClose }) {
           </div>
           <div>
             <FormField label="การใช้ยา Rescue">
-              <ChipSelect label="การใช้ยา Rescue" value={rf.rescueUse} onChange={v => setR('rescueUse', v)}
+              <ChipSelect allowClear label="การใช้ยา Rescue" value={rf.rescueUse} onChange={v => setR('rescueUse', v)}
                 options={[
                   { value: 'None',         label: 'ไม่ใช้' },
                   { value: 'Occasionally', label: 'นาน ๆ ครั้ง' },
@@ -14152,6 +14188,7 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
     });
     if (changed === 0) { window.rxToast?.('ไม่มีรายการที่ทำได้ (ทำได้เฉพาะรายการ Pending / No Answer)', 'error', 4000); return; }
     onDataChange({ ...data, telepharmacy: upd });
+    syncTeleToSheet(data, upd.filter((t, i) => t !== data.telepharmacy[i]));
     const skipped = selectedIds.length - changed;
     window.rxToast?.(`อัปเดต ${changed} รายการสำเร็จ${skipped ? ` (ข้าม ${skipped} รายการที่เสร็จ/ยกเลิกแล้ว)` : ''}`, 'success');
     setSelectedIds([]);
@@ -14312,7 +14349,7 @@ function TelepharmacyView({ data, onDataChange, navigate, initPatientId, current
                   const sc = r.status === 'Pending' ? '#0369A1' : r.status === 'Success' ? C.low : C.high;
                   return (
                     <div key={r.id} title={pt ? `${pt.firstName} ${pt.lastName} — ${r.status}` : r.status}
-                      onClick={() => { setSelectedId(r.id); setRecordOpen(true); }}
+                      onClick={() => { if (!canEdit) { window.rxToast?.('บทบาทผู้ช่วยเภสัชกรดูข้อมูลได้อย่างเดียว', 'info'); return; } setSelectedId(r.id); setRecordOpen(true); }}
                       style={{ fontSize: 12, fontWeight: 600, background: `${tint(sc,'15')}`, color: sc, border: `1px solid ${tint(sc,'30')}`, borderRadius: 4, padding: '1px 4px', marginBottom: 2, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {pt ? pt.firstName : '—'}
                     </div>
@@ -14717,7 +14754,7 @@ function DataCompletenessCard({ data, navigate }) {
 }
 
 // ── ReportsView ───────────────────────────────────────
-function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackupSlots }) {
+function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackupSlots, currentUser }) {
   const pts = data.patients;
   const vis = data.visits;
   const tel = data.telepharmacy;
@@ -14903,7 +14940,7 @@ function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackup
         const mLabel = m => { const [y,mo] = m.split('-'); return `${thM[parseInt(mo)]}'${String(parseInt(y)+543).slice(-2)}`; };
         const mData = months.map(m => {
           const mVis = vis.filter(v => v.visitDate && v.visitDate.startsWith(m));
-          const exTotal = mVis.reduce((s,v) => s + (v.exacerbation?.countThisYear || 0), 0);
+          const exTotal = sumExacerbations(mVis);
           const poorAdh = mVis.filter(v => v.adherence?.level === 'Poor').length;
           const drpCount = mVis.filter(v => v.drp?.noDRP === false).length;
           return { month: m, label: mLabel(m), visits: mVis.length, exacerbation: exTotal, poorAdh, drpCount };
@@ -15069,7 +15106,7 @@ function ReportsView({ data, navigate, onDataChange, onForceBackup, onLoadBackup
       <DataCompletenessCard data={data} navigate={navigate} />
 
       {/* Export Section */}
-      <ExportSection data={data} onDataChange={onDataChange} onForceBackup={onForceBackup} onLoadBackupSlots={onLoadBackupSlots} />
+      <ExportSection canEdit={AppStore.canEditClinical(currentUser)} data={data} onDataChange={onDataChange} onForceBackup={onForceBackup} onLoadBackupSlots={onLoadBackupSlots} />
     </div>
   );
 }
@@ -15480,7 +15517,7 @@ function QuickSearch({ data, navigate, isOpen, onClose, canEdit = true }) {
   // พิมพ์ HN ที่ยังไม่มีในระบบ — เปิดฟอร์มผู้ป่วยใหม่พร้อมเติม HN ให้เลย
   const newHN = canEdit && /^\d{3,10}$/.test(q) && !data.patients.some(p => String(p.hn || '').trim() === q) ? q : null;
   const cmdResults = newHN
-    ? [{ id: 'cmd-new', icon: 'plus', label: `เพิ่มผู้ป่วยใหม่ HN ${newHN}`, hint: 'เปิดฟอร์มและเติม HN ให้', run: () => { window._rxNewPatientHN = newHN; navigate('patients'); window.dispatchEvent(new Event('rx-new-patient')); } }, ...cmdMatches]
+    ? [{ id: 'cmd-new', icon: 'plus', label: `เพิ่มผู้ป่วยใหม่ HN ${newHN}`, hint: 'เปิดฟอร์มและเติม HN ให้', run: () => { if (navigate('patients') === false) return; window._rxNewPatientHN = newHN; setTimeout(() => window.dispatchEvent(new Event('rx-new-patient')), 0); } }, ...cmdMatches]
     : cmdMatches;
 
   // ผู้ป่วยมาก่อนคำสั่งเสมอ — คนส่วนใหญ่กดค้นหาเพื่อเปิดผู้ป่วย
@@ -15605,7 +15642,7 @@ function QuickSearch({ data, navigate, isOpen, onClose, canEdit = true }) {
                           <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>
                             HN: <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{p.hn}</span>
                             <span style={{ margin: '0 6px' }}>·</span>
-                            อายุ {p.age} ปี
+                            อายุ {AppStore.getPatientAge(p) ?? '—'} ปี
                             {lv && (
                               <>
                                 <span style={{ margin: '0 6px' }}>·</span>
@@ -15716,7 +15753,7 @@ const calculateKPIs = (data) => {
   const recentVisits = allVisits.filter(v => v.visitDate >= weekStartStr);
 
   // Adherence average
-  const adherenceScores = allVisits.filter(v => v.adherence?.score != null).map(v => v.adherence.score);
+  const adherenceScores = allVisits.filter(v => v.adherence?.score != null && v.adherence.assessed !== false).map(v => v.adherence.score);
   const avgAdherence = adherenceScores.length > 0
     ? (adherenceScores.reduce((a, b) => a + b, 0) / adherenceScores.length).toFixed(1)
     : '—';
@@ -15732,16 +15769,14 @@ const calculateKPIs = (data) => {
       latestVisitByPt[v.patientId] = v;
   });
   const exacerbCount = Object.values(latestVisitByPt).reduce((sum, v) => sum + (v.exacerbation?.countThisYear || 0), 0);
-  const exacerbRate = data.patients.length > 0
-    ? (exacerbCount / data.patients.length).toFixed(2)
-    : '0';
+  // หารด้วยผู้ป่วยที่มี visit เท่านั้น (วิธีเดียวกับหน้า Research) คนที่ยังไม่เคยมาไม่มีข้อมูลกำเริบให้นับ
+  const seenPts = Object.keys(latestVisitByPt).length;
+  const exacerbRate = seenPts > 0 ? (exacerbCount / seenPts).toFixed(2) : '0';
 
   // DRP resolution rate
-  const visitsWithDRP = allVisits.filter(v => v.drp?.noDRP === false);
-  const drpResolved = visitsWithDRP.filter(v => v.drp?.resolved === true).length;
-  const drpResolutionRate = visitsWithDRP.length > 0
-    ? ((drpResolved / visitsWithDRP.length) * 100).toFixed(0)
-    : '—';
+  // ใช้สถานะจาก DRP Tracker แหล่งเดียวกับแท็บ Insights (เดิมอ่าน checkbox เก่าใน visit ที่ไม่มีใครติ๊กแล้ว จึงขึ้น "—" ตลอด)
+  const drpList = typeof window.computeDRPWorklist === 'function' ? window.computeDRPWorklist(data.patients || [], allVisits, data.drpTracker || {}) : [];
+  const drpResolutionRate = drpList.length > 0 ? String(Math.round(drpList.filter(d => d.status === 'resolved').length / drpList.length * 100)) : '—';
 
   // Pharmacist workload (this week)
   const workloadMap = {};
@@ -15949,8 +15984,10 @@ const OutcomeTracking = ({ data }) => {
       if (visits.length >= 2) {
         const first = visits[0];
         const last = visits[visits.length - 1];
-        if (first.assessments?.cat?.score != null && last.assessments?.cat?.score != null) {
-          catImprovement.push({ hn: p.hn, before: first.assessments.cat.score, after: last.assessments.cat.score, delta: first.assessments.cat.score - last.assessments.cat.score });
+        // CAT ที่ไม่ได้ประเมินเก็บเป็น score 0 (allAnswered: false) ห้ามนับเป็นคะแนนจริง ไม่งั้นได้ "24 → 0 ดีขึ้น" — เทียบครั้งแรกกับครั้งล่าสุดที่ประเมินครบ
+        const catVisits = visits.filter(v => v.assessments?.cat?.allAnswered), c0 = catVisits[0]?.assessments.cat.score, c1 = catVisits[catVisits.length - 1]?.assessments.cat.score;
+        if (catVisits.length >= 2) {
+          catImprovement.push({ hn: p.hn, before: c0, after: c1, delta: c0 - c1 });
         }
         const firstExacerb = first.exacerbation?.countThisYear || 0;
         const lastExacerb = last.exacerbation?.countThisYear || 0;
@@ -16110,7 +16147,7 @@ const KPIsDashboard = ({ data }) => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Hero Metrics Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
-        <MetricCard icon="💊" label="Adherence เฉลี่ย" value={kpis.avgAdherence} subtitle="คะแนนจาก 0-10" color={C.primaryLight} />
+        <MetricCard icon="💊" label="Adherence เฉลี่ย" value={kpis.avgAdherence} subtitle="0–4 คะแนน ยิ่งน้อยยิ่งดี" color={C.primaryLight} />
         <MetricCard icon="🚑" label="Exacerbation Rate" value={kpis.exacerbRate} subtitle="ครั้ง / ผู้ป่วย / ปี" color={C.high} />
         <MetricCard icon="✅" label="DRP Resolution" value={kpis.drpResolutionRate === '—' ? '—' : kpis.drpResolutionRate} suffix={kpis.drpResolutionRate === '—' ? '' : '%'} subtitle="แก้ไขได้ / ทั้งหมด" color={C.low} />
         <MetricCard icon="📆" label="Visit สัปดาห์นี้" value={kpis.recentVisits.length} subtitle="นับตั้งแต่วันอาทิตย์" color={C.violet} />
@@ -17705,7 +17742,7 @@ const PatientRosterTable = ({ roster, dateRange }) => {
                   <td style={{ padding: '7px 10px', fontWeight: 600, whiteSpace: 'nowrap' }}>{r.name || '—'}</td>
                   <td style={{ padding: '7px 10px', color: C.textMuted, whiteSpace: 'nowrap' }}>{r.hn}</td>
                   <td style={{ padding: '7px 10px', whiteSpace: 'nowrap' }}>{r.diagnosis}</td>
-                  <td style={{ padding: '7px 10px', color: C.textMuted, whiteSpace: 'nowrap' }}>{r.lastVisitDate || '—'}</td>
+                  <td style={{ padding: '7px 10px', color: C.textMuted, whiteSpace: 'nowrap' }}>{fmtDMY(r.lastVisitDate) || '—'}</td>
                   <td style={{ padding: '7px 10px', textAlign: 'center' }} title={r.exacerbationIsApprox ? 'ค่าประมาณ — ยังไม่มีบันทึกวันที่กำเริบละเอียด' : ''}>
                     {r.exacerbationCount ?? '—'}{r.exacerbationIsApprox ? ' ≈' : ''}
                   </td>
@@ -17952,7 +17989,7 @@ function printPatientRoster(roster, dateRange) {
   const today = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
   const yn = (v) => v == null ? '—' : (v ? '✅' : '⚠️');
   const rows = roster.map(r => `<tr>
-    <td>${r.name || '—'}</td><td>${r.hn}</td><td>${r.diagnosis}</td><td>${r.lastVisitDate || '—'}</td>
+    <td>${r.name || '—'}</td><td>${r.hn}</td><td>${r.diagnosis}</td><td>${fmtDMY(r.lastVisitDate) || '—'}</td>
     <td style="text-align:center">${r.exacerbationCount ?? '—'}</td>
     <td style="text-align:center">${yn(r.erOrAdmit)}</td>
     <td style="text-align:center">${yn(r.hasICS)}</td>
@@ -18157,8 +18194,8 @@ const computeInsights = (data) => {
   patients.forEach(p => {
     const pv = visitsByPtInsights.get(p.id) || [];
     if (!pv.length) return;
-    const lvl = pv[pv.length - 1].adherence?.level;
-    if (adhDist[lvl] != null) adhDist[lvl]++;
+    const adhLast = pv[pv.length - 1].adherence;
+    if (adhLast && adhLast.assessed !== false && adhDist[adhLast.level] != null) adhDist[adhLast.level]++;
   });
 
   // ── Workflow / Productivity ──
@@ -18967,7 +19004,7 @@ p { margin: 8pt 0; text-align: justify; }
 
 <p><strong>เรียน</strong> ${referTo}</p>
 
-<p class="indent">ด้วย ${patient.prefix}${patient.firstName} ${patient.lastName} HN: ${patient.hn} อายุ ${patient.age} ปี
+<p class="indent">ด้วย ${patient.prefix}${patient.firstName} ${patient.lastName} HN: ${patient.hn} อายุ ${AppStore.getPatientAge(patient) ?? '—'} ปี
 เพศ${patient.gender === 'F' ? 'หญิง' : 'ชาย'} ได้รับการดูแลที่คลินิก COPD/Asthma ของโรงพยาบาล
 สำหรับการจัดการโรค ${patient.diagnosis}</p>
 
@@ -20333,7 +20370,7 @@ const deIdentifyData = (data) => {
   return {
     patients: data.patients.map((p, i) => ({
       id: `PT${String(i + 1).padStart(3, '0')}`,
-      age: p.age,
+      age: AppStore.getPatientAge(p),
       gender: p.gender,
       diagnosis: p.diagnosis,
       comorbidities: p.comorbidities || [],
@@ -20469,8 +20506,8 @@ const exportDeIDCSV = (data) => {
       ? (validTechScores.reduce((s, x) => s + x, 0) / validTechScores.length).toFixed(1)
       : '';
     return [
-      v.id, v.patientId, v.visitDate, v.riskLevel, v.adherence?.score ?? '', v.exacerbation?.countThisYear ?? '',
-      v.cat?.score ?? '', v.act?.score ?? '', v.mMRC?.grade ?? '', techScore, v.drp?.noDRP === false ? 'Yes' : 'No',
+      v.id, v.patientId, v.visitDate, v.riskLevel, v.adherence && v.adherence.assessed !== false ? v.adherence.score ?? '' : '', v.exacerbation?.countThisYear ?? '',
+      v.cat?.allAnswered ? v.cat.score : '', v.act?.allAnswered ? v.act.score : '',   // ไม่ได้ประเมิน = ช่องว่าง ไม่ใช่ 0 v.mMRC?.grade ?? '', techScore, v.drp?.noDRP === false ? 'Yes' : 'No',
     ];
   });
   setTimeout(() => {
@@ -21838,6 +21875,9 @@ function DonutChart({ segments, size = 120, strokeWidth = 20, centerLabel, cente
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
+    // canvas ไม่รู้จัก var(--c-…) ถ้าส่งไปตรงๆ จะได้สีดำ ต้องแปลงเป็นค่าสีจริงของธีมปัจจุบันก่อน
+    const css = getComputedStyle(document.documentElement);
+    const ink = c => { const m = /^var\((--[\w-]+)\)$/.exec(String(c)); return m ? css.getPropertyValue(m[1]).trim() || '#888888' : c; };
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = size * dpr; canvas.height = size * dpr;
     canvas.style.width = size + 'px'; canvas.style.height = size + 'px';
@@ -21845,7 +21885,7 @@ function DonutChart({ segments, size = 120, strokeWidth = 20, centerLabel, cente
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const cx = size / 2, cy = size / 2, r = (size - strokeWidth * 2.2) / 2;
     const total = (segments || []).reduce((a, s) => a + (s.value || 0), 0);
-    ctx.strokeStyle = C.track; ctx.lineWidth = strokeWidth;
+    ctx.strokeStyle = ink(C.track); ctx.lineWidth = strokeWidth;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
     if (!total) return;
     let angle = -Math.PI / 2;
@@ -21853,10 +21893,8 @@ function DonutChart({ segments, size = 120, strokeWidth = 20, centerLabel, cente
     (segments || []).forEach((seg, i) => {
       if (!seg.value) return;
       const sweep = (seg.value / total) * Math.PI * 2 * 0.97;
-      ctx.shadowColor = seg.color + '66'; ctx.shadowBlur = 8;
-      ctx.strokeStyle = seg.color; ctx.lineWidth = strokeWidth;
+      ctx.strokeStyle = ink(seg.color); ctx.lineWidth = strokeWidth;
       ctx.beginPath(); ctx.arc(cx, cy, r, angle, angle + sweep); ctx.stroke();
-      ctx.shadowBlur = 0;
       angle += (seg.value / total) * Math.PI * 2;
     });
   }, [segments, size, strokeWidth]);
@@ -21926,7 +21964,7 @@ function AIInsightsPanel({ data, navigate }) {
   ];
 
   return (
-    <div className="rx-reveal" style={{
+    <div className="rx-fade" style={{
       background: C.surface, border: `1px solid ${C.border}`, borderRadius: 18, marginBottom: 20, overflow: 'hidden',
     }}>
       <div style={{ display:'flex', alignItems:'center', gap:10, padding:'18px 20px 2px' }}>
@@ -22108,12 +22146,15 @@ function ImportHOSxPQueueModal({ open, onClose, data, onDataChange, todayStr, ta
     const existingRoster = rosters.find(r => r.date === dateToUse);
     const rosterPatientIds = Array.from(new Set([...(existingRoster?.patientIds || []), ...matchedIds]));
     // จำนวน Walk-in ที่เภสัชกรพิมพ์ไว้เองมากกว่าจำนวนที่ไม่พบในไฟล์ ให้คงค่าที่มากกว่า (เดิมทับทิ้ง ตัวหารของตัวชี้วัดที่ 6 เปลี่ยนโดยไม่รู้ตัว)
-    const extraToSave = Math.max(Number(existingRoster?.extraCount) || 0, unmatchedRows.length);
+    // ถ้าค่าเดิมมาจากการนำเข้ารอบก่อนและไม่มีใครแก้ ให้ใช้จำนวนล่าสุด — นำเข้าซ้ำหลังเพิ่มผู้ป่วยที่ไม่พบแล้ว ต้องไม่นับคนเดิมซ้ำอีก
+    const fromImport = existingRoster && existingRoster.importedExtra != null && Number(existingRoster.extraCount) === Number(existingRoster.importedExtra);
+    const extraToSave = fromImport ? unmatchedRows.length : Math.max(Number(existingRoster?.extraCount) || 0, unmatchedRows.length);
     const rosterEntry = {
       id: existingRoster?.id || AppStore.generateId(),
       date: dateToUse,
       patientIds: rosterPatientIds,
       extraCount: extraToSave,
+      ...(extraToSave === unmatchedRows.length ? { importedExtra: extraToSave } : {}),
       scheduledCount: rosterPatientIds.length + extraToSave,
       note: `นำเข้าจากไฟล์ HOSxP (${fileName}) — พบในระบบ ${matchedRows.length} ราย, ไม่พบ ${unmatchedRows.length} ราย`,
       enteredBy: currentUser?.name || currentUser?.username || '',
@@ -22520,7 +22561,8 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
     const in7str = isoLocal(in7);
     return pts.map(p => {
       const ptVisits = visitsByPt.get(p.id) || []; // ascending by date
-      const latestNextVisit = ptVisits.map(v => v.nextVisit).filter(Boolean).sort().reverse()[0];
+      // นัดที่มีผลคือนัดจาก visit ล่าสุดเท่านั้น (เดิมใช้วันนัดที่ไกลที่สุดจากทุก visit นัดเก่าที่ถูกเลื่อนแล้วจึงบังนัดจริงที่ผู้ป่วยขาด)
+      const latestNextVisit = ptVisits.length ? ptVisits[ptVisits.length - 1].nextVisit : null;
       return latestNextVisit && latestNextVisit > todayStr && latestNextVisit <= in7str
         ? { patient: p, nextVisit: latestNextVisit } : null;
     }).filter(Boolean).sort((a, b) => a.nextVisit.localeCompare(b.nextVisit));
@@ -22530,7 +22572,8 @@ function Dashboard({ data, navigate, onDataChange, currentUser }) {
   const overdueFollowups = useMemo(() => {
     return pts.map(p => {
       const ptVisits = visitsByPt.get(p.id) || [];
-      const latestNextVisit = ptVisits.map(v => v.nextVisit).filter(Boolean).sort().reverse()[0];
+      // นัดที่มีผลคือนัดจาก visit ล่าสุดเท่านั้น (เดิมใช้วันนัดที่ไกลที่สุดจากทุก visit นัดเก่าที่ถูกเลื่อนแล้วจึงบังนัดจริงที่ผู้ป่วยขาด)
+      const latestNextVisit = ptVisits.length ? ptVisits[ptVisits.length - 1].nextVisit : null;
       if (!latestNextVisit || latestNextVisit >= todayStr) return null;
       // ถ้ามี visit ในวันนัดหรือหลังจากนั้น = มาแล้ว ไม่ overdue
       const cameAfter = ptVisits.some(v => v.visitDate >= latestNextVisit);
@@ -23902,7 +23945,7 @@ function App() {
     // Ctrl+K QuickSearch, notification center) ที่ไม่เคยผ่าน guardedLeave ของ VisitForm เอง เดิม
     // คลิกอะไรก็ตามในนี้ระหว่างกรอกฟอร์มจะทิ้งข้อมูลทันทีไม่มีคำเตือน (ยกเว้น auto-logout ตอนไม่มี
     // การใช้งาน — ตั้งใจไม่บล็อกเพราะเรื่องความปลอดภัยของข้อมูลผู้ป่วยสำคัญกว่าความสะดวกตรงนี้)
-    if (window._rxCheckUnsavedVisit && !window._rxCheckUnsavedVisit()) return;
+    if (window._rxCheckUnsavedVisit && !window._rxCheckUnsavedVisit()) return false;
     // ผู้ช่วยเภสัชกร (assistant) ดูข้อมูลได้อย่างเดียว — กันไม่ให้เข้าหน้าที่ใช้บันทึก/แก้ไขข้อมูลได้
     if (['visit-form', 'visit-form-edit', 'telepharmacy-add'].includes(target) && !AppStore.canEditClinical(currentUser)) {
       window.rxToast?.('บทบาทผู้ช่วยเภสัชกรดูข้อมูลได้อย่างเดียว ไม่สามารถบันทึก/แก้ไขได้', 'error');
@@ -23935,6 +23978,7 @@ function App() {
     const ms = document.getElementById('main-scroll');
     ms?.scrollTo({ top: 0 });
     requestAnimationFrame(() => window.rxScrollReveal?.observe(ms));
+    return true;
   }, [currentUser]);
 
   // Expose navigate globally for components that can't receive it via props (e.g. NotificationCenter)
@@ -24159,7 +24203,7 @@ function App() {
       case 'telepharmacy':
         return <TelepharmacyView data={data} onDataChange={handleDataChange} navigate={navigate} initPatientId={teleAddPtId} currentUser={currentUser} />;
       case 'reports':
-        return <ReportsView data={data} navigate={navigate} onDataChange={handleDataChange} onForceBackup={forceBackup} onLoadBackupSlots={loadBackupSlots} />;
+        return <ReportsView currentUser={currentUser} data={data} navigate={navigate} onDataChange={handleDataChange} onForceBackup={forceBackup} onLoadBackupSlots={loadBackupSlots} />;
       case 'analytics':
         return <AnalyticsDashboard data={data} navigate={navigate} />;
       case 'ha':
@@ -24193,7 +24237,8 @@ function App() {
     settings: 'ตั้งค่า', 'visit-form': 'บันทึกการบริบาล',
   };
   const crumb = crumbMap[view] || '';
-  const intent = (view_, type) => { window._rxIntent = type; navigate(view_); window.dispatchEvent(new Event('rx-intent')); };
+  // ตั้งคำสั่งเฉพาะเมื่อเปลี่ยนหน้าสำเร็จ (ผู้ใช้อาจกดยกเลิกตรงคำเตือนข้อมูลยังไม่บันทึก) และส่งหลังหน้าใหม่ขึ้นแล้ว ไม่งั้นหน้าเก่าที่กำลังถูกถอดจะรับไปแทน
+  const intent = (view_, type) => { if (!navigate(view_)) return; window._rxIntent = type; setTimeout(() => window.dispatchEvent(new Event('rx-intent')), 0); };
   const quickAdd = [
     { icon: 'edit', label: 'บันทึกการบริบาล', hint: 'ค้นหาผู้ป่วยแล้วเริ่มบันทึก', run: () => setSearchOpen(true) },
     { icon: 'inhaler', label: 'ยาพ่นที่นำมาวันนี้', run: () => navigate('inhaler') },
