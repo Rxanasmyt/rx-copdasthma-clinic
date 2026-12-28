@@ -3,12 +3,14 @@ const { readApp, extractBlocks } = require('./extract');
 const { loadSourceData } = require('../migration/migrate');
 const src = readApp();
 const consts = src.match(/^const PACK_(AT_BYTES|KEEP_AUDIT) = \d+;/gm).join('\n');
-const names = ['sameJson', 'mergeKeyFn', 'mergeThreeWay', 'utf8Bytes', 'gzipToB64', 'b64ToValue', 'unpackFromCloud', 'packForCloud'];
+const names = ['sameJson', 'stableJson', 'mergeKeyFn', 'mergeThreeWay', 'mergeClinic', 'diffForDraft', 'utf8Bytes', 'gzipToB64', 'b64ToValue', 'unpackFromCloud', 'packForCloud'];
 // eslint-disable-next-line no-eval
 const A = eval(`(function(){ ${consts}\n${extractBlocks(src, names)}; return { ${names.join(',')}, PACK_AT_BYTES }; })()`);
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const P = (id, extra) => ({ id, hn: id, phone: '1', allergies: ['NKDA'], exacerbationEvents: [], ...extra });
+
+const byIdT = l => l.slice().sort((a, b) => (a.id < b.id ? -1 : 1));
 
 async function run(t) {
   const base = { patients: [P('a'), P('b'), P('c')], visits: [{ id: 'v1', patientId: 'a', soap: { s: 'x', p: 'y' } }], queueWalkIns: [], auditLog: [{ id: 'l1', ts: 1 }], drpTracker: {}, clinicCode: '' };
@@ -39,6 +41,29 @@ async function run(t) {
   t.ok('เหตุการณ์กำเริบของคนเดียวกันจากสองเครื่อง -> ครบทั้งคู่', pt(m, 'a').exacerbationEvents.length === 2);
   m = M(o => { o.newKey = 1; }, h => { delete h.clinicCode; });
   t.ok('field ใหม่/field ที่ถูกลบระดับบน', m.newKey === 1 && !('clinicCode' in m));
+
+  // ── ลำดับ key ต่างกัน = ข้อมูลเดียวกัน ──
+  const flip = x => (Array.isArray(x) ? x.map(flip) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).reverse().map(([k, v]) => [k, flip(v)])) : x);
+  t.ok('ลำดับ key ไม่มีผลต่อการเทียบและลายเซ็น', A.sameJson(base, flip(base)) && A.stableJson(base) === A.stableJson(flip(base)) && !A.sameJson({ a: 1 }, { a: 1, b: 2 }) && A.sameJson({ a: 1, b: undefined }, { a: 1 }));
+  { const o = clone(base); o.patients = o.patients.filter(p => p.id !== 'c'); const h = flip(clone(base)); h.clinicCode = 'z';
+    t.ok('ลบผู้ป่วยแล้ว cloud ส่งกลับมาโดยสลับลำดับ key -> ไม่ฟื้น', !pt(A.mergeClinic(base, o, h), 'c')); }
+
+  // ── รวมระดับคลินิก ──
+  m = M(o => { pt(o, 'a').allergies = ['NKDA', 'Penicillin']; }, h => { pt(h, 'a').allergies = ['Aspirin']; });
+  t.ok('รายการแพ้ยาแก้สองเครื่อง -> เก็บที่เพิ่มทั้งสองฝั่ง ตัดที่ถูกลบ', pt(m, 'a').allergies.sort().join() === 'Aspirin,Penicillin');
+  { const o = clone(base), h = clone(base); o.visits.push({ id: 'v9', patientId: 'c' }); h.patients = h.patients.filter(p => p.id !== 'c');
+    const r = A.mergeClinic(base, o, h); t.ok('บันทึก visit ให้ผู้ป่วยที่อีกเครื่องเพิ่งลบ -> คืนทะเบียนผู้ป่วยมาด้วย', !!pt(r, 'c') && r.visits.some(v => v.id === 'v9')); }
+  { const R = (id, ids, extraCount) => ({ id, date: '2026-12-28', patientIds: ids, extraCount, scheduledCount: ids.length + extraCount });
+    const o = { ...clone(base), clinicDayRosters: [R('r1', ['a', 'b'], 1)] }, h = { ...clone(base), clinicDayRosters: [R('r2', ['b', 'c'], 0)] };
+    const r = A.mergeClinic(base, o, h).clinicDayRosters; t.ok('สองเครื่องสร้างใบนัดวันเดียวกัน -> เหลือใบเดียว ยอดนับใหม่', r.length === 1 && r[0].patientIds.length === 3 && r[0].scheduledCount === 4); }
+
+  // ── ร่างแบบเก็บเฉพาะส่วนต่าง ต้องได้ผลเท่ากับใช้ข้อมูลเต็ม ──
+  { const o = clone(base), h = clone(base); pt(o, 'a').phone = 'A'; o.patients = o.patients.filter(p => p.id !== 'c'); o.visits.push({ id: 'n1', patientId: 'a' }); o.drpTracker.k = { status: 'resolved' }; o.clinicCode = 'new';
+    pt(h, 'b').phone = 'B'; h.visits.push({ id: 'n2', patientId: 'b' }); h.auditLog.unshift({ id: 'l9', ts: 9 });
+    const d = clone(A.diffForDraft(base, o)), full = A.mergeClinic(base, o, h), viaDelta = A.mergeClinic(d.base, d.ours, h);
+    const norm = x => A.stableJson({ ...x, patients: byIdT(x.patients), visits: byIdT(x.visits) });
+    t.ok('รวมจากส่วนต่าง = รวมจากข้อมูลเต็ม', norm(full) === norm(viaDelta));
+    t.ok('ร่างเก็บเฉพาะรายการที่เปลี่ยน', d.ours.patients.length === 1 && d.base.patients.length === 2 && d.ours.visits.length === 1 && !('auditLog' in d.ours)); }
 
   // ── บีบอัด ──
   const now = Date.parse('2026-12-23T00:00:00Z');

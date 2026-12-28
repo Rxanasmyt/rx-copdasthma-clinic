@@ -8662,9 +8662,9 @@ function PatientForm({ patient, onSave, onClose, initialHN = '' }) {
     else if (Number(f.age) > 120) e.age = 'อายุเกิน 120 ปี — ตรวจสอบความถูกต้อง';
     if (!f.phone.trim())     e.phone     = 'กรุณากรอกเบอร์โทร';
     else if (!/^0\d{8,9}$/.test(f.phone.trim().replace(/[-\s]/g, ''))) e.phone = 'เบอร์โทรควรขึ้นต้นด้วย 0 และมี 9-10 หลัก';
-    if (f.eGFR !== '' && (isNaN(f.eGFR) || Number(f.eGFR) < 0 || Number(f.eGFR) > 200)) e.eGFR = 'eGFR ควรอยู่ระหว่าง 0-200';
-    if (f.weight !== '' && (isNaN(f.weight) || Number(f.weight) <= 0 || Number(f.weight) > 300)) e.weight = 'น้ำหนักควรอยู่ระหว่าง 0-300 กก.';
-    if (f.packYears !== '' && (isNaN(f.packYears) || Number(f.packYears) < 0)) e.packYears = 'Pack-years ต้องไม่ติดลบ';
+    if (f.eGFR !== '' && f.eGFR != null && (isNaN(f.eGFR) || Number(f.eGFR) < 0 || Number(f.eGFR) > 200)) e.eGFR = 'eGFR ควรอยู่ระหว่าง 0-200';
+    if (f.weight !== '' && f.weight != null && (isNaN(f.weight) || Number(f.weight) <= 0 || Number(f.weight) > 300)) e.weight = 'น้ำหนักควรอยู่ระหว่าง 0-300 กก.';
+    if (f.packYears !== '' && f.packYears != null && (isNaN(f.packYears) || Number(f.packYears) < 0)) e.packYears = 'Pack-years ต้องไม่ติดลบ';
     // ไม่บังคับกรอก (ผู้ป่วยบางรายไม่สะดวกให้/จำไม่ได้) แต่ถ้ากรอกมาต้องผ่าน checksum มาตรฐาน กันพิมพ์
     // ผิด/สลับหลัก เพราะเลขนี้จะถูกใช้กรอกช่อง PID ในไฟล์ 43-แฟ้ม/HDC export โดยตรง
     if (f.nationalId && f.nationalId.trim() && !AppStore.isValidThaiNationalId(f.nationalId)) {
@@ -9383,7 +9383,8 @@ function PatientList({ data, onDataChange, navigate, currentUser }) {
       .sort((a, b) => (b.visitDate || '').localeCompare(a.visitDate || ''))[0] || null;
     const risk = AppStore.calculateRisk(formData, latestVisit);
     const updated = data.patients.map(p => p.id === editPt.id
-      ? { ...p, ...formData, isHighRisk: risk.level === 'High', riskLevel: risk.level, riskFlags: risk.flags }
+      // ใช้เฉพาะช่องที่แก้ในฟอร์มนี้จริง — ระหว่างเปิดฟอร์มค้างไว้ อีกเครื่องอาจแก้ที่อยู่ ประวัติกำเริบ หรือนัดโทรของคนเดียวกันไปแล้ว
+      ? { ...mergeThreeWay(editPt, { ...editPt, ...formData }, p), isHighRisk: risk.level === 'High', riskLevel: risk.level, riskFlags: risk.flags }
       : p);
     const ndEditPt = appendAudit({ ...data, patients: updated }, {
       user: currentUser ? `${currentUser.prefix}${currentUser.name}` : 'unknown',
@@ -19833,7 +19834,7 @@ const OfflineQueueManager = () => {
       </div>
 
       {/* หมายเหตุ: หน้านี้เป็นแค่ demo คิวแยกต่างหาก ไม่ได้เชื่อมกับกลไก sync จริงของแอป (pendingData/
-          rx_offline_draft ที่ทำงานอยู่กับทุกการบันทึกจริง แสดงสถานะที่แถบด้านบนของแอปเสมอ) — เดิม
+          rx_offline_delta ที่ทำงานอยู่กับทุกการบันทึกจริง แสดงสถานะที่แถบด้านบนของแอปเสมอ) — เดิม
           ข้อความ empty state บอกว่า "เมื่อ offline จะบันทึกไว้ที่นี่" ทำให้เข้าใจผิดว่าเป็นกลไกความ
           ปลอดภัยของข้อมูลจริง ทั้งที่ไม่มีจุดไหนในแอปเรียก addToQueue เลย คิวนี้จึงว่างเปล่าเสมอ */}
       <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10, padding: '6px 10px', background: C.bgAlt, borderRadius: 6 }}>
@@ -23179,9 +23180,30 @@ async function diffAndWriteChanges(db, prevData, nextData) {
 // ── รวมข้อมูลแบบสามทาง (base = ที่เครื่องนี้รู้ล่าสุดจาก cloud, ours = แก้ในเครื่องนี้, theirs = บน cloud ตอนนี้) ──
 // เดิมบันทึกทับทั้งเอกสาร เครื่องที่บันทึกทีหลังลบงานของอีกเครื่องแบบเงียบๆ (ทดสอบแล้วเกิดจริงเมื่อบันทึกห่างกันไม่ถึงวินาที)
 // หลักการ: ฝั่งไหนแก้ใช้ฝั่งนั้น, แก้คนละช่องของรายการเดียวกันเก็บทั้งคู่, แก้ช่องเดียวกันใช้ของเครื่องนี้, แก้ชนะลบ (กันข้อมูลหาย)
-function sameJson(a, b) { return a === b || JSON.stringify(a) === JSON.stringify(b); }
+// เทียบค่าโดยไม่สนลำดับ key — Firestore ไม่รับประกันลำดับ key ของ map ถ้าเทียบด้วย JSON.stringify ตรงๆ รายการที่ลบไปแล้วอาจถูกมองว่า "อีกเครื่องแก้" แล้วฟื้นกลับมา
+function sameJson(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return JSON.stringify(a) === JSON.stringify(b);
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameJson(a[i], b[i])) return false;
+    return true;
+  }
+  const ka = Object.keys(a).filter(k => a[k] !== undefined), kb = Object.keys(b).filter(k => b[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (b[k] === undefined || !sameJson(a[k], b[k])) return false;
+  return true;
+}
+// JSON ที่เรียง key เสมอ ใช้ทำลายเซ็นข้อมูล
+function stableJson(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+  if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
+  return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stableJson(v[k])).join(',') + '}';
+}
 function mergeKeyFn(name, lists) {
   if (name === 'queueWalkIns') return r => r.date + '_' + r.patientId;
+  if (name === 'clinicDayRosters') return r => String(r.date);   // วันละหนึ่งใบเสมอ สองเครื่องสร้างของวันเดียวกันพร้อมกันต้องรวมเป็นใบเดียว ไม่งั้นตัวหาร KPI6 ซ้ำ
   const all = [].concat(...lists.map(l => l || []));
   return all.length && all.every(x => x && typeof x === 'object' && x.id != null) ? (r => String(r.id)) : null;
 }
@@ -23192,6 +23214,10 @@ function mergeThreeWay(base, ours, theirs, name) {
   if (isArr) {
     const b = Array.isArray(base) ? base : [];
     const key = mergeKeyFn(name, [b, ours, theirs]);
+    // รายการข้อความล้วน (โรคร่วม การแพ้ยา รายชื่อในใบนัด) รวมแบบเซต: เก็บที่ทั้งสองฝั่งเพิ่ม ตัดที่ฝั่งใดฝั่งหนึ่งลบ
+    if (!key && [b, ours, theirs].every(l => l.every(x => typeof x === 'string'))) {
+      return [...new Set([...ours, ...theirs])].filter(x => (ours.includes(x) && theirs.includes(x)) || !b.includes(x));
+    }
     if (!key) return ours;
     const bm = new Map(b.map(x => [key(x), x])), tm = new Map(theirs.map(x => [key(x), x])), om = new Map(ours.map(x => [key(x), x]));
     const out = [];
@@ -23214,6 +23240,42 @@ function mergeThreeWay(base, ours, theirs, name) {
     return out;
   }
   return ours;
+}
+
+// รวมข้อมูลทั้งคลินิก + เก็บกวาดความสัมพันธ์ข้ามรายการที่ mergeThreeWay ทีละรายการมองไม่เห็น
+function mergeClinic(base, ours, theirs) {
+  const m = mergeThreeWay(base, ours, theirs);
+  if (!m || !Array.isArray(m.patients)) return m;
+  // อีกเครื่องลบผู้ป่วยไประหว่างที่เครื่องนี้บันทึก visit ใหม่ให้คนนั้น: คืนทะเบียนผู้ป่วยกลับมา ไม่งั้น visit จะค้างอยู่โดยเปิดดูไม่ได้
+  const have = new Set(m.patients.map(p => p.id)), back = new Map();
+  (m.visits || []).forEach(v => {
+    if (!v.patientId || have.has(v.patientId) || back.has(v.patientId)) return;
+    const p = [ours, theirs, base].map(d => ((d && d.patients) || []).find(x => x.id === v.patientId)).find(Boolean);
+    if (p) back.set(v.patientId, p);
+  });
+  // ใบนัดที่ถูกรวมจากสองเครื่องต้องนับยอดใหม่จากรายชื่อที่รวมแล้ว
+  const whole = new Set([...((ours && ours.clinicDayRosters) || []), ...((theirs && theirs.clinicDayRosters) || [])]);
+  const rosters = Array.isArray(m.clinicDayRosters) ? m.clinicDayRosters.map(r => (whole.has(r) || !Array.isArray(r.patientIds) ? r
+    : { ...r, scheduledCount: r.patientIds.length + (Number(r.extraCount) || 0) })) : m.clinicDayRosters;
+  return { ...m, ...(back.size ? { patients: [...m.patients, ...back.values()] } : {}), ...(rosters ? { clinicDayRosters: rosters } : {}) };
+}
+
+// ── ร่างในเครื่อง: เก็บเฉพาะส่วนที่ต่างจาก cloud ──
+// เดิมเก็บข้อมูลทั้งคลินิกสองชุดใน localStorage (จำกัดราว 5 ล้านตัวอักษร) พอข้อมูลโตจะเก็บไม่ลง และช้าทุกครั้งที่บันทึก
+// ได้ { base, ours } แบบตัดส่วนที่เหมือนกันออก ใส่เข้า mergeClinic กับข้อมูล cloud ปัจจุบันได้ผลเท่ากับใช้ข้อมูลเต็ม
+function diffForDraft(base, ours) {
+  const b = {}, o = {};
+  new Set([...Object.keys(base || {}), ...Object.keys(ours || {})]).forEach(k => {
+    if (['_rev', '_savedAt', '_editedBy', '_saves', '_packed'].includes(k)) return;
+    const x = base[k], y = ours[k];
+    if (sameJson(x, y)) return;
+    const key = Array.isArray(x) && Array.isArray(y) ? mergeKeyFn(k, [x, y]) : null;
+    if (!key) { if (x !== undefined) b[k] = x; if (y !== undefined) o[k] = y; return; }
+    const xm = new Map(x.map(r => [key(r), r])), ym = new Map(y.map(r => [key(r), r]));
+    const same = id => xm.has(id) && ym.has(id) && sameJson(xm.get(id), ym.get(id));
+    b[k] = x.filter(r => !same(key(r))); o[k] = y.filter(r => !same(key(r)));
+  });
+  return { base: b, ours: o };
 }
 
 // ── บีบอัด visit เก่าและ audit log เก่าเมื่อเอกสารใกล้เต็ม ──
@@ -23368,7 +23430,7 @@ function App() {
   const flushBusy      = useRef(false);
   const snapSeq        = useRef(0);
   const txFails        = useRef(0);
-  const dataSig = (d) => { try { const {_savedAt,_editedBy,_backupAt,_rev,_packed,...r}=d||{}; return JSON.stringify(r); } catch { return ''; } };
+  const dataSig = (d) => { try { const {_savedAt,_editedBy,_backupAt,_rev,_packed,_saves,...r}=d||{}; return stableJson(r); } catch { return ''; } };
 
   // Auto-backup — เก็บ snapshot หมุนเวียน 10 ช่อง ใน Firebase (best-effort, ทุก 6 ชม.)
   const maybeAutoBackup = useCallback(async (db, snapshot) => {
@@ -23521,7 +23583,7 @@ function App() {
       if (snap.exists) setDocKB(Math.round(utf8Bytes(snap.data()) / 1024));
       if (pendingData.current) {
         // เชื่อมต่อใหม่ขณะยังมีงานค้างบันทึกในหน่วยความจำ — รวมเข้ากับข้อมูลบน cloud ห้ามทับทิ้ง
-        const merged = mergeThreeWay(prevBase || remote, pendingData.current, remote);
+        const merged = mergeClinic(prevBase || remote, pendingData.current, remote);
         pendingData.current = merged; setData(merged); setPendingSync(true);
         setTimeout(() => flushToCloud(merged), 0);
       } else setData(remote);
@@ -23533,25 +23595,23 @@ function App() {
       // ที่คนอื่นบันทึกเพิ่มไปแล้วหลังจากนั้นทั้งหมด — ถือว่า "ใหม่กว่า" เฉพาะกรณีที่ draft.ts
       // มากกว่า remote._savedAt เท่านั้น และต้องไม่เก่าเกิน DRAFT_EXPIRE_HOURS ด้วย
       try {
-        const raw = localStorage.getItem('rx_offline_draft');
-        if (raw) {
-          const draft = JSON.parse(raw);
-          const draftAgeHours = draft?.ts ? (Date.now() - draft.ts) / 3600000 : Infinity;
-          // draft รุ่นใหม่เก็บ base ไว้ด้วย จึงรวมกับข้อมูลบน cloud ได้อย่างปลอดภัยไม่ว่าใครใหม่กว่า (เก็บได้ 14 วัน เดิม 48 ชม. ซึ่งงานที่ค้างจากวันศุกร์
-          // หายไปเงียบๆ ในวันจันทร์) — draft รุ่นเก่าที่ไม่มี base ใช้กติกาเดิม คือต้องใหม่กว่า cloud และไม่เกิน DRAFT_EXPIRE_HOURS
-          const usable = draft?.data && !pendingData.current && (draft.base
-            ? draftAgeHours <= 24 * 14
-            : draft.ts > (remote._savedAt || 0) && draftAgeHours <= DRAFT_EXPIRE_HOURS);
-          const restored = usable ? (draft.base ? mergeThreeWay(draft.base, draft.data, remote) : draft.data) : null;
+        const deltaRaw = localStorage.getItem('rx_offline_delta'), raw = localStorage.getItem('rx_offline_draft');
+        const draft = JSON.parse(deltaRaw || raw || 'null');
+        if (draft && !pendingData.current) {
+          const ageHours = draft.ts ? (Date.now() - draft.ts) / 3600000 : Infinity;
+          const delivered = draft.saveId && (remote._saves || []).includes(draft.saveId);   // ถึง cloud ไปแล้วก่อนแท็บปิด
+          let restored = null;
+          if (delivered) restored = null;
+          else if (deltaRaw) { if (ageHours <= 24 * 14) restored = mergeClinic(draft.base, draft.ours, remote); }
+          else if (draft.data && draft.base) { if (ageHours <= 24 * 14) restored = mergeClinic(draft.base, draft.data, remote); }
+          else if (draft.data && draft.ts > (remote._savedAt || 0) && ageHours <= DRAFT_EXPIRE_HOURS) restored = draft.data;   // ร่างที่ไม่มี base ใช้ได้เฉพาะเมื่อใหม่กว่า cloud
           if (restored && dataSig(restored) !== dataSig(remote)) {
             setData(restored);
             pendingData.current = restored;
             setPendingSync(true);
             window.rxToast?.('พบข้อมูลที่ยังไม่ได้ซิงค์จากครั้งก่อน — กำลังกู้คืนและซิงค์ให้', 'info', 5000);
             setTimeout(() => flushToCloud(restored), 0);
-          } else if (!pendingData.current) {
-            localStorage.removeItem('rx_offline_draft');
-          }
+          } else clearLocalDraft();
         }
       } catch { /* draft เสีย/อ่านไม่ได้ ก็ข้ามไปใช้ remote ตามปกติ */ }
 
@@ -23612,17 +23672,26 @@ function App() {
   // ── เขียนข้อมูลขึ้น Firebase เท่านั้น ──────────────
   const saveTimer = useRef(null);
 
-  // draft ในเครื่องเก็บ base ไว้คู่กันเพื่อรวมกับ cloud ได้ภายหลัง ถ้าพื้นที่ไม่พอเก็บเฉพาะข้อมูล
+  // ร่างในเครื่อง: มี base แล้วเก็บเฉพาะส่วนต่าง (rx_offline_delta) ไม่มี base ต้องเก็บทั้งก้อน (rx_offline_draft)
+  const saveIds = useRef(new WeakMap());
+  const saveIdOf = (nd) => { let id = saveIds.current.get(nd); if (!id) { id = Math.random().toString(36).slice(2, 10); saveIds.current.set(nd, id); } return id; };
+  const clearLocalDraft = () => { try { localStorage.removeItem('rx_offline_delta'); localStorage.removeItem('rx_offline_draft'); } catch { /* localStorage ถูกปิด */ } };
   const saveLocalDraft = (nd) => {
-    const write = o => { try { localStorage.setItem('rx_offline_draft', JSON.stringify(o)); return true; } catch { return false; } };
-    return write({ data: nd, base: baseRef.current, ts: Date.now() }) || write({ data: nd, ts: Date.now() });
+    try {
+      if (baseRef.current) {
+        localStorage.setItem('rx_offline_delta', JSON.stringify({ ...diffForDraft(baseRef.current, nd), saveId: saveIdOf(nd), ts: Date.now() }));
+        localStorage.removeItem('rx_offline_draft');
+      } else localStorage.setItem('rx_offline_draft', JSON.stringify({ data: nd, ts: Date.now() }));
+      return true;
+    } catch { return false; }
   };
 
   const flushToCloud = useCallback((nd) => {
     const sig = dataSig(nd);
-    if (sig === lastRemoteSig.current) {
-      pendingData.current = null; setPendingSync(false);
-      try { localStorage.removeItem('rx_offline_draft'); } catch {}
+    // เท่ากับที่อยู่บน cloud แล้ว ไม่ต้องส่ง — ยกเว้นมีรอบก่อนกำลังส่งอยู่: รอบนั้นกำลังจะเปลี่ยน cloud การ "ย้อนกลับ" ครั้งนี้จึงต้องถูกส่งตามไปด้วย
+    if (sig === lastRemoteSig.current && !flushBusy.current) {
+      pendingData.current = null; setPendingSync(false); clearLocalDraft();
+      applyBufferedRemoteIfAny(); setSyncStatus('synced');
       return;
     }
     // สำรองไว้ที่เครื่อง (localStorage) ก่อนพยายามส่งขึ้น cloud เสมอ — กันข้อมูลหายถ้าแท็บปิด/แครช/รีเฟรชระหว่างที่ยังส่งไม่สำเร็จ
@@ -23641,7 +23710,7 @@ function App() {
           // การแก้ไขที่เกิดขึ้นระหว่างรอ ack จะถูกทำเหมือนบันทึกสำเร็จแล้วทั้งที่ยังไม่เคยถูกส่งขึ้นเลย
           if (pendingData.current === nd) {
             pendingData.current = null; setPendingSync(false);
-            try { localStorage.removeItem('rx_offline_draft'); } catch {}
+            clearLocalDraft();
             applyBufferedRemoteIfAny();
           }
           setSyncStatus('synced');
@@ -23659,14 +23728,19 @@ function App() {
     flushBusy.current = true;
     const ref = dbRef.current.collection('clinic').doc('main');
     const base = baseRef.current;
-    const stamp = () => ({ _savedAt: Date.now(), _editedBy: currentUserRef.current?.name || currentUserRef.current?.username || '' });
-    let final = null, payload = null;
+    const saveId = saveIdOf(nd);
+    // _saves: รหัสการบันทึกล่าสุดที่ถึง cloud แล้ว — ร่างที่ค้างในเครื่องแต่จริงๆ ส่งสำเร็จไปแล้ว (แท็บปิดก่อนได้รับคำตอบ) จะได้ไม่ถูกนำมาใช้ซ้ำทับการแก้ไขทีหลัง
+    const stamp = (remote) => ({ _savedAt: Date.now(), _editedBy: currentUserRef.current?.name || currentUserRef.current?.username || '',
+      _rev: ((remote && remote._rev) || 0) + 1, _saves: [saveId, ...((remote && remote._saves) || []).filter(x => x !== saveId)].slice(0, 500) });
+    let final = null, payload = null, dead = false;
+    const alive = () => { if (dead) throw new Error('หมดเวลาแล้ว รอบใหม่จะส่งแทน'); };
     // อ่านของล่าสุดบน cloud แล้วรวมในธุรกรรมเดียว ถ้าอีกเครื่องบันทึกแทรกเข้ามา Firestore จะรันฟังก์ชันนี้ใหม่กับข้อมูลใหม่ให้เอง
     const viaTransaction = () => dbRef.current.runTransaction(async tx => {
       const snap = await tx.get(ref);
       const remote = snap.exists ? await unpackFromCloud(snap.data()) : null;
-      final = remote && base && dataSig(remote) !== dataSig(base) ? mergeThreeWay(base, nd, remote) : nd;
-      payload = await packForCloud({ ...final, ...stamp(), _rev: ((remote && remote._rev) || 0) + 1 });
+      final = remote && base && dataSig(remote) !== dataSig(base) ? mergeClinic(base, nd, remote) : nd;
+      payload = await packForCloud({ ...final, ...stamp(remote) });
+      alive();
       tx.set(ref, payload);
     });
     // ธุรกรรมล้มเหลวติดกันทั้งที่ออนไลน์ (เช่นเครือข่ายบางแห่งบล็อก) ใช้วิธีเขียนตรง — ต้องอ่านจากเซิร์ฟเวอร์จริงได้ก่อนเสมอ
@@ -23674,12 +23748,13 @@ function App() {
     const viaSet = async () => {
       const snap = await ref.get({ source: 'server' });
       const remote = snap.exists ? await unpackFromCloud(snap.data()) : null;
-      final = remote && base ? mergeThreeWay(base, nd, remote) : nd;
-      payload = await packForCloud({ ...final, ...stamp(), _rev: ((remote && remote._rev) || 0) + 1 });
+      final = remote && base ? mergeClinic(base, nd, remote) : nd;
+      payload = await packForCloud({ ...final, ...stamp(remote) });
+      alive();
       await ref.set(payload);
     };
-    // บางเครือข่ายค้างโดยไม่ตอบอะไรเลย — ครบ 25 วินาทีถือว่าไม่สำเร็จแล้วลองใหม่ (ถ้ารอบเดิมสำเร็จทีหลัง รอบใหม่จะรวมเข้ากันเอง)
-    const withTimeout = pr => { let id; return Promise.race([pr, new Promise((_, no) => { id = setTimeout(() => no(new Error('cloud timeout')), 25000); })]).finally(() => clearTimeout(id)); };
+    // บางเครือข่ายค้างโดยไม่ตอบอะไรเลย — ครบ 25 วินาทีถือว่าไม่สำเร็จแล้วลองใหม่ และห้ามรอบเดิมเขียนอีก (dead) ไม่งั้นมันอาจตื่นมาเขียนค่าเก่าทับการแก้ไขที่ใหม่กว่า
+    const withTimeout = pr => { let id; return Promise.race([pr, new Promise((_, no) => { id = setTimeout(() => { dead = true; no(new Error('cloud timeout')); }, 25000); })]).finally(() => clearTimeout(id)); };
     withTimeout(txFails.current >= 3 ? viaSet() : viaTransaction())
       .then(() => {
         txFails.current = 0;
@@ -23689,7 +23764,7 @@ function App() {
         if (pendingData.current === nd) {
           // เคลียร์เฉพาะเมื่อไม่มีการแก้ไขใหม่แทรกเข้ามาระหว่างรอ
           pendingData.current = null; setPendingSync(false);
-          try { localStorage.removeItem('rx_offline_draft'); } catch {}
+          clearLocalDraft();
           baseRef.current = { ...final, _rev: payload._rev, _savedAt: payload._savedAt };
           if (mergedOthers) {
             setData(baseRef.current);
@@ -23707,7 +23782,7 @@ function App() {
       .catch(err => {
         console.warn('Cloud save failed:', err);
         txFails.current += 1;
-        if (!pendingData.current) pendingData.current = nd;
+        if (!pendingData.current) { setPendingSync(false); return; }   // ออกจากระบบไปแล้วระหว่างรอ (งานอยู่ในร่างของเครื่อง) ห้ามยัดกลับ ไม่งั้นคนที่ล็อกอินต่อจะส่งข้อมูลเก่าทับ cloud
         setPendingSync(true);  // ลองใหม่ทุก 30 วินาทีและเมื่อกลับมาออนไลน์ (draft ใน localStorage ยังอยู่)
         setSyncStatus('error');
       })
@@ -23750,7 +23825,7 @@ function App() {
 
   // flush ก่อนปิดแท็บ — กันหาย 600ms debounce
   useEffect(() => {
-    const onBeforeUnload = () => {
+    const onBeforeUnload = (e) => {
       const nd = pendingData.current;
       if (nd && dbRef.current) {
         clearTimeout(saveTimer.current);
@@ -23763,11 +23838,16 @@ function App() {
             // best-effort เหมือน legacy path ด้านล่าง — ไม่ await ได้ใน beforeunload อยู่แล้ว
             diffAndWriteChanges(dbRef.current, prevDataForDiffRef.current || {}, nd);
           } else {
-            // เขียนตรงเฉพาะเมื่อปลอดภัย: ไม่มีข้อมูลจากอีกเครื่องรออยู่ และขนาดไม่ต้องบีบอัด (บีบอัดเป็น async ทำไม่ทันก่อนแท็บปิด) — กรณีอื่น
-            // draft ในเครื่องจะถูกรวมเข้ากับ cloud ตอนเปิดแอพครั้งถัดไป
-            const payload = { ...nd, _savedAt: Date.now(), _rev: ((baseRef.current || {})._rev || 0) + 1, _editedBy: currentUserRef.current?.name || currentUserRef.current?.username || '' };
-            delete payload._packed;
-            if (navigator.onLine && !pendingRemoteDoc.current && (!draftSaved || utf8Bytes(payload) < PACK_AT_BYTES) && utf8Bytes(payload) < 890000) dbRef.current.collection('clinic').doc('main').set(payload);
+            // ห้ามเรียก .set() ตรงถ้าเก็บร่างในเครื่องได้แล้ว: ตอนเน็ตใช้ไม่ได้ Firestore จะเก็บคำสั่งไว้ใน IndexedDB แล้วเขียนทับงานของเครื่องอื่นเมื่อเน็ตกลับมา
+            // ใช้ธุรกรรม (ไม่ถูกเก็บค้าง) ส่งเท่าที่ทัน ส่วนที่ไม่ทันจะรวมจากร่างตอนเปิดแอพครั้งถัดไป
+            flushToCloud(nd);
+            if (!pendingData.current) return;   // ตรงกับ cloud อยู่แล้ว
+            if (navigator.onLine && draftSaved) { e.preventDefault(); e.returnValue = ''; }   // กำลังส่งขึ้น cloud อยู่ ให้เบราว์เซอร์ถามก่อนปิด
+            else if (navigator.onLine && !pendingRemoteDoc.current) {
+              const payload = { ...nd, _savedAt: Date.now(), _rev: ((baseRef.current || {})._rev || 0) + 1, _editedBy: currentUserRef.current?.name || currentUserRef.current?.username || '' };
+              delete payload._packed;
+              if (utf8Bytes(payload) < 890000) dbRef.current.collection('clinic').doc('main').set(payload);
+            }
           }
         } catch {}
       }
@@ -23779,16 +23859,17 @@ function App() {
   // Force backup — เรียกได้จากหน้า Settings
   const forceBackup = useCallback(async () => {
     const db = dbRef.current;
-    if (!db || !data) return false;
+    if (!db || !data || navigator.onLine === false) return false;   // ออฟไลน์: .set() จะค้างจนเน็ตกลับมา แล้วการ "ล้างข้อมูล/กู้คืน" ที่รออยู่จะทำงานเองทีหลังโดยไม่มีใครอยู่หน้าจอ
     try {
       const KEY = 'copd_autobackup_v1';
       const meta = JSON.parse(localStorage.getItem(KEY) || '{"slot":0,"at":0}');
       const slot = (meta.slot || 0) % 10;
-      await db.collection('clinic_backups').doc('slot_' + slot).set({
+      const write = db.collection('clinic_backups').doc('slot_' + slot).set({
         _backupAt: Date.now(),
         _editedBy: currentUserRef.current?.name || '',
         data: await packForCloud({ ...data, _savedAt: data._savedAt || Date.now() }),
       });
+      await Promise.race([write, new Promise((_, no) => setTimeout(() => no(new Error('backup timeout')), 20000))]);
       localStorage.setItem(KEY, JSON.stringify({ slot: (slot + 1) % 10, at: Date.now() }));
       return true;
     } catch { return false; }
@@ -23861,9 +23942,9 @@ function App() {
 
   const handleLogout = async () => {
     // บันทึกแล้วกดออกจากระบบทันที (ภายใน 0.6 วินาทีก่อนตัวหน่วงเวลาทำงาน) เดิมงานล่าสุดหาย — เก็บ draft และรอส่งขึ้น cloud ก่อน สูงสุด 4 วินาที
-    if (pendingData.current && dataModeRef.current !== 'collections') {
+    if (pendingData.current) {
       clearTimeout(saveTimer.current);
-      saveLocalDraft(pendingData.current);
+      if (dataModeRef.current !== 'collections') saveLocalDraft(pendingData.current);
       flushToCloud(pendingData.current);
       const until = Date.now() + 4000;
       while (pendingData.current && navigator.onLine && Date.now() < until) await new Promise(r => setTimeout(r, 80));
@@ -23919,22 +24000,23 @@ function App() {
       // โหมด 'collections' (ทดลอง) ต้องอ่านจาก collection ใหม่ ไม่ใช่เอกสาร clinic/main เดิม
       // เดิมบั๊กนี้อ่าน clinic/main เสมอไม่ว่าโหมดไหน ทำให้กดรีเฟรชในโหมด collections แล้วเห็น
       // ข้อมูลเก่า/ว่างเปล่าจาก clinic/main แทน แล้วถ้าแก้ไขต่อจะเขียนทับ diff จนข้อมูลจริงหายไป
+      // ระหว่างรอคำตอบ ผู้ใช้อาจบันทึกเพิ่ม หรือการบันทึกรอบใหม่อาจถึง cloud ไปแล้ว — คำตอบที่มาช้ากว่านั้นเป็นข้อมูลเก่า ห้ามนำมาทับ
+      let stale = false;
       if (dataModeRef.current === 'collections') {
+        const before = prevDataForDiffRef.current;
         const remoteC = await assembleDataFromCollections(dbRef.current);
-        lastRemoteSig.current = dataSig(remoteC);
-        prevDataForDiffRef.current = remoteC;
-        setData(remoteC);
+        stale = !!pendingData.current || prevDataForDiffRef.current !== before;
+        if (!stale) { lastRemoteSig.current = dataSig(remoteC); prevDataForDiffRef.current = remoteC; setData(remoteC); }
       } else {
         const snap = await dbRef.current.collection('clinic').doc('main').get();
         if (snap.exists) {
-          const d = await unpackFromCloud(snap.data());
-          baseRef.current = d;
-          lastRemoteSig.current = dataSig(d);
-          setData(d);
+          const d = await unpackFromCloud(snap.data()), known = baseRef.current || {};
+          stale = !!pendingData.current || ((d._rev || 0) < (known._rev || 0) && (d._savedAt || 0) < (known._savedAt || 0));
+          if (!stale) { baseRef.current = d; lastRemoteSig.current = dataSig(d); setData(d); }
         }
       }
-      setSyncStatus('synced');
-      setAppToast({ msg: 'ดึงข้อมูลล่าสุดแล้ว', type: 'success' });
+      if (!pendingData.current) setSyncStatus('synced');
+      setAppToast(stale ? { msg: 'หน้าจอเป็นข้อมูลล่าสุดอยู่แล้ว', type: 'info' } : { msg: 'ดึงข้อมูลล่าสุดแล้ว', type: 'success' });
     } catch (e) {
       setSyncStatus('error');
     } finally {
