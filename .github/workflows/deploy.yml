@@ -44,6 +44,7 @@ jobs:
           # precompile JSX ล่วงหน้า — เบราว์เซอร์ไม่ต้องโหลด/รัน Babel ตอนเปิดแอพ (เดิมหน้าขาว 2-3 วินาที)
           npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/babel" @babel/standalone@7.29.0
           NODE_PATH="$RUNNER_TEMP/babel/node_modules" node scripts/build-site.js RxClinic.html _site/index.html
+          node scripts/build-demo.js _site/index.html _site/demo/index.html   # โหมดฝึก ข้อมูลสมมติ ไม่เชื่อมต่อ Firebase
           cp manifest.json _site/
           cp sw.js _site/
           cp icon-192.png _site/

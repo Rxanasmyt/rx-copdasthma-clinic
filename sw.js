@@ -2,7 +2,7 @@
 // HTML/navigation: network-first (always latest when online)
 // CDN libs/icons: cache-first (immutable, versioned)
 
-const CACHE_VERSION = 'rxcopd-v38'; // v37: เก็บ Firebase SDK แบบ opaque ให้เปิดออฟไลน์ได้ / v36: ไม่ precache Babel แล้ว (deploy precompile JSX) / v35: ไอคอนแอปใหม่ + apple-touch-icon/favicon.ico ที่เพิ่งเชื่อม <link> เข้ากับหน้าเว็บจริง
+const CACHE_VERSION = 'rxcopd-v39'; // v37: เก็บ Firebase SDK แบบ opaque ให้เปิดออฟไลน์ได้ / v36: ไม่ precache Babel แล้ว (deploy precompile JSX) / v35: ไอคอนแอปใหม่ + apple-touch-icon/favicon.ico ที่เพิ่งเชื่อม <link> เข้ากับหน้าเว็บจริง
 const APP_SHELL = [
   './',
   './index.html',
@@ -78,7 +78,8 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       }).catch(() =>
-        caches.match(event.request).then((c) => c || caches.match('./index.html'))
+        // โหมดฝึก (/demo/) ห้าม fallback ไปหน้าแอพจริง ไม่งั้นผู้ฝึกที่ออฟไลน์จะเข้าใจว่ากำลังฝึกอยู่แต่ใช้ข้อมูลจริง
+        caches.match(event.request).then((c) => c || (url.pathname.includes('/demo') ? Response.error() : caches.match('./index.html')))
       )
     );
     return;
