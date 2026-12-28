@@ -441,7 +441,8 @@ function setupDashboard() {
   // ตรงกันทั้งคู่)
   dash.getRange('L8').setValue('เดือน'); dash.getRange('M8').setValue('จำนวน Visit');
   for (let m = 0; m < 12; m++) {
-    const d = new Date(); d.setMonth(d.getMonth() - (11 - m));
+    // ตั้งเป็นวันที่ 1 ก่อนเสมอ — รันวันที่ 29-31 แล้วถอยเดือนตรงๆ จะล้นไปเดือนถัดไป (31 ธ.ค. ถอยไป ก.พ. = 3 มี.ค.) กราฟมีเดือนซ้ำและเดือนหาย
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (11 - m));
     const y = d.getFullYear(), mo = d.getMonth() + 1;
     const ym = Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM');
     dash.getRange(9 + m, 12).setValue(ym);
